@@ -1,0 +1,561 @@
+#!/usr/bin/env python3
+"""Uppdatera de kortfristiga signalerna för MLR-hemsidans flik "Kortfristiga signaler".
+
+Tre signaler (dagliga kurser från Yahoo Finance via yfinance):
+  * SPY RSI(3)  – Wilders RSI med längd 3 på SPY (samma som TradingView ta.rsi(close, 3)
+                  och som rsi_alert.py i KattensKlur_SPYRSI-3-20). Signal när < 20.
+  * NDFD        – andel (%) av Nasdaq 100-aktierna som stänger över sitt 5-dagars SMA.
+                  Signal när < 15 %.
+  * S5FD        – andel (%) av S&P 500-aktierna som stänger över sitt 5-dagars SMA
+                  (Alex Desjardins "SPY > 5dma", TQQQ Oversold). Signal när < 20 %.
+
+Kurser: justerad stängning (Adj Close, utdelnings- och splitjusterad), samma som
+yfinance standard och som de tidigare NDFD/S5FD-beräkningarna. SPY-kursen som visas
+är den faktiska stängningskursen (Close).
+
+Körning:
+  python scripts/update_short_term.py            # inkrementell uppdatering (1 mån data)
+  python scripts/update_short_term.py --seed     # bygg om hela historiken från 2024-06-01
+  python scripts/update_short_term.py --no-notify
+
+Notiser (skickas varje vardagskväll, även när ingen signal löst ut):
+  * ntfy-push om NTFY_TOPIC är satt.
+  * E-post via Gmail om GMAIL_ADDRESS och GMAIL_APP_PASSWORD är satta
+    (mottagare ALERT_EMAIL_TO, annars GMAIL_ADDRESS).
+  Saknade hemligheter hoppas över utan fel.
+
+Schemakontroll: när GITHUB_EVENT_NAME=schedule körs skriptet bara om klockan i
+New York är mellan 15:15 och 16:15 (workflowen har ett schema för sommartid och
+ett för vintertid; det andra avslutas tyst utan att skicka något).
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import smtplib
+import sys
+import time
+from email.message import EmailMessage
+from email.utils import formataddr
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, ".."))
+DATA_PATH = os.path.join(ROOT, "data", "short_term_signals.json")
+NDX_PATH = os.path.join(ROOT, "data", "ndx100_tickers.json")
+SPX_PATH = os.path.join(ROOT, "data", "sp500_tickers.json")
+
+NY = ZoneInfo("America/New_York")
+STO = ZoneInfo("Europe/Stockholm")
+SITE = "https://jelicatten.github.io/MLR-indicator/#short-term"
+
+RULES = {"spy_rsi3": 20.0, "ndfd": 15.0, "s5fd": 20.0}
+NAMES = {"spy_rsi3": "SPY RSI(3)", "ndfd": "NDFD", "s5fd": "S5FD"}
+SEED_START = "2024-06-01"
+HISTORY_START = "2025-01-02"
+KEEP_HISTORY = 800  # handelsdagar som sparas (drygt 3 år)
+MIN_COVERAGE = 0.80  # minst så stor andel av listan måste ha giltig 5-dagars SMA
+
+MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+WD = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def fail(msg, code=2):
+    print("FEL: " + msg, file=sys.stderr, flush=True)
+    sys.exit(code)
+
+
+def sv_num(v, d=1):
+    if v is None:
+        return "–"
+    return f"{v:.{d}f}".replace(".", ",")
+
+
+def sv_date(iso, weekday=False):
+    d = dt.date.fromisoformat(iso)
+    s = f"{d.day} {MON[d.month - 1]} {d.year}"
+    return f"{WD[d.weekday()]} {s}" if weekday else s
+
+
+def sv_short(iso):
+    d = dt.date.fromisoformat(iso)
+    return f"{d.day} {MON[d.month - 1]}"
+
+
+# ---------------------------------------------------------------- data
+def load_tickers(path):
+    with open(path, encoding="utf-8") as f:
+        return list(json.load(f)["tickers"])
+
+
+def download_yf(tickers, seed, period="1mo"):
+    """Hämta med yfinance. Returnerar (adj, close) som DataFrames, eller None."""
+    import yfinance as yf
+
+    kwargs = dict(auto_adjust=False, progress=False, threads=True, group_by="column")
+    if seed:
+        kwargs["start"] = SEED_START
+    else:
+        kwargs["period"] = period
+    try:
+        df = yf.download(sorted(set(tickers)), **kwargs)
+    except Exception as e:
+        log(f"yfinance misslyckades: {e}")
+        return None
+    if df is None or df.empty:
+        return None
+    return field(df, "Adj Close"), field(df, "Close")
+
+
+def chart_one(session, ticker, seed, period):
+    """Reservväg: Yahoo Finances publika chart-endpoint (samma kurser som yfinance)."""
+    if seed:
+        p1 = int(pd.Timestamp(SEED_START, tz="UTC").timestamp())
+        q = f"period1={p1}&period2={int(time.time()) + 86400}"
+    else:
+        q = f"range={period}"
+    url = f"https://query2.finance.yahoo.com/v8/finance/chart/{ticker}?{q}&interval=1d&events=div%2Csplit"
+    for attempt in range(3):
+        try:
+            r = session.get(url, timeout=25)
+            if r.status_code == 404:
+                return ticker, None, None
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            res = (r.json().get("chart") or {}).get("result") or []
+            if not res or not res[0].get("timestamp"):
+                return ticker, None, None
+            res = res[0]
+            idx = (pd.to_datetime(res["timestamp"], unit="s", utc=True)
+                   .tz_convert("America/New_York").tz_localize(None).normalize())
+            close = pd.Series(res["indicators"]["quote"][0].get("close"), index=idx, dtype="float64")
+            adjl = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose")
+            adj = pd.Series(adjl, index=idx, dtype="float64") if adjl is not None else close.copy()
+            return ticker, adj, close
+        except Exception:
+            time.sleep(1.5 * (attempt + 1))
+    return ticker, None, None
+
+
+def download_chart(tickers, seed, period="1mo"):
+    from concurrent.futures import ThreadPoolExecutor
+    from curl_cffi import requests as cr
+
+    session = cr.Session(impersonate="chrome")
+    tickers = sorted(set(tickers))
+    adjs, closes = {}, {}
+    with ThreadPoolExecutor(8) as ex:
+        for t, a, c in ex.map(lambda t: chart_one(session, t, seed, period), tickers):
+            if a is not None:
+                adjs[t] = a[~a.index.duplicated(keep="last")]
+                closes[t] = c[~c.index.duplicated(keep="last")]
+    if not adjs:
+        return None
+    return pd.DataFrame(adjs).sort_index(), pd.DataFrame(closes).sort_index()
+
+
+def download(tickers, seed, period="1mo"):
+    """Returnerar (Adj Close, Close) som DataFrames med datum som index.
+
+    Försöker först med yfinance. Om yfinance är blockerat eller strypt (t.ex.
+    HTTP 429) eller om många symboler saknas, hämtas samma kurser från Yahoo
+    Finances chart-endpoint i stället."""
+    tickers = sorted(set(tickers))
+    best = None
+    for attempt in range(2):
+        got = download_yf(tickers, seed, period)
+        if got is not None:
+            adj, close = got
+            have = [t for t in tickers if t in adj.columns and adj[t].notna().any()]
+            if len(have) >= 0.95 * len(tickers):
+                log(f"yfinance: {len(have)}/{len(tickers)} symboler.")
+                return adj, close
+            log(f"yfinance gav bara {len(have)}/{len(tickers)} symboler.")
+            best = (adj, close, len(have))
+        if attempt == 0:
+            time.sleep(8)
+    log("Hämtar kurser via Yahoo Finances chart-endpoint i stället.")
+    got = download_chart(tickers, seed, period)
+    if got is not None:
+        adj, close = got
+        have = [t for t in tickers if t in adj.columns and adj[t].notna().any()]
+        log(f"chart-endpoint: {len(have)}/{len(tickers)} symboler.")
+        if best is None or have >= best[2]:
+            # Slå ihop: fyll luckor i yfinance-svaret med chart-svaret.
+            if best is not None:
+                adj = adj.combine_first(best[0])
+                close = close.combine_first(best[1])
+            return adj, close
+    if best is not None:
+        return best[0], best[1]
+    fail("kunde inte hämta kurser från Yahoo Finance")
+
+
+def field(df, name):
+    if isinstance(df.columns, pd.MultiIndex):
+        if name in df.columns.get_level_values(0):
+            out = df[name].copy()
+        else:
+            out = df.xs(name, axis=1, level=1).copy()
+    else:
+        out = df[[name]].copy()
+    out.index = pd.to_datetime(out.index).tz_localize(None).normalize()
+    out = out[~out.index.duplicated(keep="last")].sort_index()
+    return out.astype(float)
+
+
+def drop_unfinished_today(adj, close):
+    """Ta bort dagens rad om den amerikanska sessionen fortfarande pågår (före 15:15 ET)."""
+    now = dt.datetime.now(NY)
+    today = pd.Timestamp(now.date())
+    if len(adj.index) and adj.index[-1] == today and (now.hour, now.minute) < (15, 15) and now.weekday() < 5:
+        log(f"Tar bort dagens ofullständiga rad {today.date()} (klockan är {now:%H:%M} i New York).")
+        adj = adj.iloc[:-1]
+        close = close.iloc[:-1]
+    return adj, close
+
+
+def wilder_rsi(closes, length=3):
+    delta = closes.diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+    avg_gain = gain.ewm(alpha=1 / length, min_periods=length, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1 / length, min_periods=length, adjust=False).mean()
+    rsi = 100 - 100 / (1 + avg_gain / avg_loss)
+    rsi = rsi.where(avg_loss != 0, 100.0)
+    return rsi
+
+
+def breadth(prices, tickers):
+    cols = [t for t in tickers if t in prices.columns]
+    m = prices[cols]
+    sma5 = m.rolling(5, min_periods=5).mean()
+    valid = sma5.notna() & m.notna()
+    n = valid.sum(axis=1)
+    above = ((m > sma5) & valid).sum(axis=1)
+    pct = (above / n.where(n > 0) * 100).where(n > 0)
+    return pct, n, above
+
+
+def r2(v, d=2):
+    if v is None or pd.isna(v):
+        return None
+    return round(float(v), d)
+
+
+def triggers_for(row):
+    out = []
+    for k in ("spy_rsi3", "ndfd", "s5fd"):
+        v = row.get(k)
+        if v is not None and v < RULES[k]:
+            out.append(k)
+    return out
+
+
+def compute(seed):
+    ndx = load_tickers(NDX_PATH)
+    spx = load_tickers(SPX_PATH)
+    t0 = time.time()
+    # Aktielistorna: 1 månad räcker för 5-dagars SMA. SPY hämtas för 1 år så att
+    # Wilders RSI(3) får lång uppvärmning och blir samma som en lång historik.
+    adj, close = download(ndx + spx, seed)
+    spy_adj_s, spy_close_s = download(["SPY"], seed, period="1y")
+    log(f"Kurser hämtade på {time.time() - t0:.1f} s.")
+    if "SPY" in spy_adj_s.columns:
+        full = adj.index.union(spy_adj_s.index).sort_values()
+        adj = adj.reindex(full)
+        close = close.reindex(full)
+        adj["SPY"] = spy_adj_s["SPY"].reindex(full)
+        close["SPY"] = spy_close_s["SPY"].reindex(full)
+    # Om Adj Close saknas för någon symbol, använd Close.
+    for c in adj.columns:
+        if adj[c].notna().sum() == 0 and c in close.columns:
+            adj[c] = close[c]
+    adj, close = drop_unfinished_today(adj, close)
+    if "SPY" not in adj.columns or adj["SPY"].dropna().empty:
+        fail("SPY saknas i nedladdningen")
+
+    spy_adj = adj["SPY"].dropna()
+    rsi = wilder_rsi(spy_adj, 3)
+    ndfd, ndfd_n, ndfd_above = breadth(adj, ndx)
+    s5fd, s5fd_n, s5fd_above = breadth(adj, spx)
+
+    # Bara dagar då SPY handlades.
+    idx = spy_adj.index
+    rows = []
+    for d in idx:
+        rows.append({
+            "date": d.date().isoformat(),
+            "spy_close": r2(close["SPY"].get(d)),
+            "spy_rsi3": r2(rsi.get(d)),
+            "ndfd": r2(ndfd.get(d)),
+            "s5fd": r2(s5fd.get(d)),
+            "ndfd_n": int(ndfd_n.get(d, 0)),
+            "s5fd_n": int(s5fd_n.get(d, 0)),
+            "ndfd_above": int(ndfd_above.get(d, 0)),
+            "s5fd_above": int(s5fd_above.get(d, 0)),
+        })
+    missing_nd = [t for t in ndx if t not in adj.columns or adj[t].dropna().empty]
+    missing_sp = [t for t in spx if t not in adj.columns or adj[t].dropna().empty]
+    if missing_nd:
+        log("NDX-symboler utan data: " + ", ".join(missing_nd))
+    if missing_sp:
+        log("S&P 500-symboler utan data: " + ", ".join(missing_sp))
+    return rows, len(ndx), len(spx), idx
+
+
+def merge(existing, rows, seed, warmup_days=10):
+    hist = {}
+    if existing and not seed:
+        for r in existing.get("history", []):
+            hist[r["date"]] = r
+    if seed or not hist:
+        for r in rows:
+            if r["date"] >= HISTORY_START:
+                hist[r["date"]] = r
+    else:
+        # Uppdatera bara dagar som ligger en bit in i den nedladdade perioden,
+        # så att RSI(3) och 5-dagars SMA har hunnit värmas upp ordentligt.
+        dates = [r["date"] for r in rows]
+        # Bara dagar där aktielistorna har kurser (1 månad bakåt) och som ligger
+        # efter uppvärmningen av 5-dagars SMA.
+        bd = [r["date"] for r in rows if r["ndfd"] is not None and r["s5fd"] is not None]
+        usable = set(bd[warmup_days:]) if len(bd) > warmup_days else set(bd[-1:])
+        last_stored = max(hist)
+        for r in rows:
+            if r["ndfd"] is None or r["s5fd"] is None:
+                continue
+            if r["date"] in usable or r["date"] > last_stored:
+                if r["date"] >= HISTORY_START:
+                    hist[r["date"]] = r
+    out = [hist[k] for k in sorted(hist)]
+    return out[-KEEP_HISTORY:]
+
+
+def build_json(history, ndx_total, spx_total):
+    last = history[-1]
+    latest = {
+        "date": last["date"],
+        "spy_close": last["spy_close"],
+        "spy_rsi3": last["spy_rsi3"],
+        "ndfd": last["ndfd"],
+        "s5fd": last["s5fd"],
+        "ndfd_n": last["ndfd_n"],
+        "s5fd_n": last["s5fd_n"],
+        "ndfd_above": last.get("ndfd_above"),
+        "s5fd_above": last.get("s5fd_above"),
+        "triggers": triggers_for(last),
+    }
+    return {
+        "updated_at_utc": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "source": "Yahoo Finance dagliga kurser (justerad stängning)",
+        "rules": {
+            "spy_rsi3": {"name": "SPY RSI(3)", "trigger_below": RULES["spy_rsi3"]},
+            "ndfd": {"name": "NDFD", "description": "Andel Nasdaq 100-aktier över 5-dagars SMA", "trigger_below": RULES["ndfd"], "members": ndx_total},
+            "s5fd": {"name": "S5FD", "description": "Andel S&P 500-aktier över 5-dagars SMA", "trigger_below": RULES["s5fd"], "members": spx_total},
+        },
+        "latest": latest,
+        "history": history,
+    }
+
+
+# ---------------------------------------------------------------- notiser
+def market_state_note(latest_date):
+    now = dt.datetime.now(NY)
+    if latest_date == now.date().isoformat() and (now.hour, now.minute) < (16, 0):
+        return "före stängning"
+    return "stängning"
+
+
+def compose(latest):
+    trig = latest["triggers"]
+    names = [NAMES[k] for k in trig]
+    date_s = sv_date(latest["date"])
+    state = market_state_note(latest["date"])
+    lines = [
+        f"{'Senaste kurs' if state == 'före stängning' else 'Stängning'} {sv_date(latest['date'], weekday=True)}"
+        + (" (före stängning, ca 15:35 ET)" if state == "före stängning" else ""),
+        "",
+    ]
+    def mark(k):
+        return "⚠ SIGNAL" if k in trig else "ingen signal"
+    lines.append(f"SPY RSI(3): {sv_num(latest['spy_rsi3'])}  (signal < 20) – {mark('spy_rsi3')}")
+    lines.append(f"NDFD (Nasdaq 100 > 5SMA): {sv_num(latest['ndfd'])} %  (signal < 15 %) – {mark('ndfd')}")
+    lines.append(f"S5FD (S&P 500 > 5SMA): {sv_num(latest['s5fd'])} %  (signal < 20 %) – {mark('s5fd')}")
+    lines.append(f"SPY: {sv_num(latest['spy_close'], 2)} USD")
+    lines.append("")
+    if trig:
+        lines.append("Köpsignal: " + ", ".join(names) + " under sin gräns.")
+    else:
+        lines.append("Ingen av de tre signalerna är utlöst.")
+    lines.append(SITE)
+    body = "\n".join(lines)
+    if trig:
+        title = "KÖPSIGNAL: " + " / ".join(names)
+        subject = "🚨 KÖPSIGNAL: " + " / ".join(names) + f" ({sv_short(latest['date'])})"
+    else:
+        title = f"Kvällsstatus: Ingen signal ({latest['date']})"
+        subject = (f"Kvällsstatus ({sv_short(latest['date'])}): SPY RSI(3) {sv_num(latest['spy_rsi3'], 0)} · "
+                   f"NDFD {sv_num(latest['ndfd'], 0)}% · S5FD {sv_num(latest['s5fd'], 0)}%")
+    return {"triggered": bool(trig), "title": title, "subject": subject, "body": body, "date_s": date_s, "state": state}
+
+
+def html_email(latest, msg):
+    trig = latest["triggers"]
+    def row(k, label, rule, unit, extra=""):
+        on = k in trig
+        pill = ("<span style=\"background:#16a34a;color:#fff;border-radius:999px;padding:2px 10px;font-weight:600\">SIGNAL</span>"
+                if on else
+                "<span style=\"background:#eef1f5;color:#475569;border-radius:999px;padding:2px 10px\">Ingen signal</span>")
+        val = sv_num(latest[k]) + unit
+        bg = "background:#e8f6ec;" if on else ""
+        return (f"<tr style=\"{bg}\"><td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb\"><b>{label}</b>"
+                f"<div style=\"color:#6b7280;font-size:12px\">{extra}</div></td>"
+                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-size:18px\"><b>{val}</b></td>"
+                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb;color:#6b7280\">{rule}</td>"
+                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb\">{pill}</td></tr>")
+    if trig:
+        banner = ("<div style=\"background:#16a34a;color:#fff;padding:12px 14px;border-radius:8px;font-size:17px\"><b>Köpsignal:</b> "
+                  + ", ".join(NAMES[k] for k in trig) + " under sin gräns.</div>")
+    else:
+        banner = ("<div style=\"background:#f1f5f9;color:#334155;padding:12px 14px;border-radius:8px\">"
+                  "Ingen av de tre kortfristiga signalerna är utlöst i kväll.</div>")
+    when = "före stängning" if msg["state"] == "före stängning" else "stängning"
+    return f"""<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2328;max-width:640px">
+<h2 style="margin:0 0 4px">Kortfristiga signaler</h2>
+<p style="margin:0 0 14px;color:#6b7280">{sv_date(latest['date'], weekday=True).capitalize()} · {when} · SPY {sv_num(latest['spy_close'], 2)} USD</p>
+{banner}
+<table style="border-collapse:collapse;width:100%;margin-top:14px">
+<tr style="color:#6b7280;font-size:12px"><th align="left" style="padding:6px 10px">Signal</th><th align="right" style="padding:6px 10px">Värde</th><th align="left" style="padding:6px 10px">Regel</th><th align="left" style="padding:6px 10px">Status</th></tr>
+{row('spy_rsi3', 'SPY RSI(3)', '&lt; 20', '')}
+{row('ndfd', 'NDFD', '&lt; 15 %', ' %', 'Andel Nasdaq 100-aktier över 5-dagars SMA')}
+{row('s5fd', 'S5FD', '&lt; 20 %', ' %', 'Andel S&amp;P 500-aktier över 5-dagars SMA (Alex Prime TQQQ)')}
+</table>
+<p style="margin-top:16px"><a href="{SITE}" style="color:#1f5fbf">Öppna Kortfristiga signaler på MLR-indikatorn</a><br>
+<span style="color:#6b7280;font-size:12px">{SITE}</span></p>
+</div>"""
+
+
+def send_ntfy(latest, msg):
+    topic = (os.environ.get("NTFY_TOPIC") or "").strip()
+    if not topic:
+        log("ntfy: NTFY_TOPIC är inte satt – hoppar över mobilnotisen.")
+        return
+    import requests
+    headers = {
+        "Title": msg["title"].encode("utf-8"),
+        "Priority": "urgent" if msg["triggered"] else "default",
+        "Tags": "rotating_light,chart_with_downwards_trend" if msg["triggered"] else "bar_chart",
+        "Click": SITE,
+    }
+    try:
+        r = requests.post(f"https://ntfy.sh/{topic}", data=msg["body"].encode("utf-8"), headers=headers, timeout=20)
+        if r.ok:
+            log("ntfy: mobilnotis skickad.")
+        else:
+            log(f"ntfy: kunde inte skicka (HTTP {r.status_code}).")
+    except Exception as e:
+        log(f"ntfy: kunde inte skicka ({e}).")
+
+
+def send_email(latest, msg):
+    addr = (os.environ.get("GMAIL_ADDRESS") or "").strip()
+    pw = (os.environ.get("GMAIL_APP_PASSWORD") or "").replace(" ", "").strip()
+    to = (os.environ.get("ALERT_EMAIL_TO") or "").strip() or addr
+    if not addr or not pw:
+        log("E-post: GMAIL_ADDRESS eller GMAIL_APP_PASSWORD är inte satt – hoppar över mejlet.")
+        return
+    m = EmailMessage()
+    m["Subject"] = msg["subject"]
+    m["From"] = formataddr(("MLR-indikatorn", addr))
+    m["To"] = to
+    m.set_content(msg["body"])
+    m.add_alternative(html_email(latest, msg), subtype="html")
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+            s.login(addr, pw)
+            s.send_message(m)
+        log("E-post: mejl skickat.")
+    except Exception as e:
+        log(f"E-post: kunde inte skicka ({type(e).__name__}).")
+
+
+# ---------------------------------------------------------------- main
+def schedule_guard():
+    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
+        return True
+    now = dt.datetime.now(NY)
+    minutes = now.hour * 60 + now.minute
+    if 15 * 60 + 15 <= minutes <= 16 * 60 + 15:
+        return True
+    log(f"Schemalagd körning kl. {now:%H:%M} New York-tid, utanför fönstret 15:15–16:15. "
+        "Det här är schemat för den andra årstiden – avslutar utan att göra något.")
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", action="store_true", help="bygg om hela historiken")
+    ap.add_argument("--no-notify", action="store_true", help="skicka inga notiser")
+    ap.add_argument("--out", default=DATA_PATH)
+    args = ap.parse_args()
+
+    if not schedule_guard():
+        return 0
+
+    existing = None
+    if os.path.exists(args.out):
+        try:
+            with open(args.out, encoding="utf-8") as f:
+                existing = json.load(f)
+        except Exception as e:
+            log(f"Kunde inte läsa befintlig {args.out} ({e}); bygger om historiken.")
+
+    rows, ndx_total, spx_total, idx = compute(args.seed or not existing)
+    history = merge(existing, rows, args.seed or not existing)
+    if not history:
+        fail("ingen historik kunde beräknas")
+    last = history[-1]
+    if last["spy_rsi3"] is None or last["ndfd"] is None or last["s5fd"] is None or last["spy_close"] is None:
+        fail(f"senaste dagen {last['date']} saknar värden: {last}")
+    if last["ndfd_n"] < MIN_COVERAGE * ndx_total or last["s5fd_n"] < MIN_COVERAGE * spx_total:
+        fail(f"för få aktier med data senaste dagen (NDFD {last['ndfd_n']}/{ndx_total}, S5FD {last['s5fd_n']}/{spx_total})")
+    if existing and existing.get("history") and not args.seed:
+        prev_last = existing["history"][-1]["date"]
+        if last["date"] < prev_last:
+            fail(f"ny data slutar {last['date']} men sparad data slutar {prev_last}")
+    age = (dt.datetime.now(NY).date() - dt.date.fromisoformat(last["date"])).days
+    if age > 6:
+        fail(f"senaste handelsdag {last['date']} är {age} dagar gammal")
+
+    out = build_json(history, ndx_total, spx_total)
+    tmp = args.out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+        f.write("\n")
+    os.replace(tmp, args.out)
+
+    L = out["latest"]
+    log(f"Senaste dag {L['date']}: SPY {L['spy_close']} · SPY RSI(3) {L['spy_rsi3']} · "
+        f"NDFD {L['ndfd']} % ({L['ndfd_n']}/{ndx_total}) · S5FD {L['s5fd']} % ({L['s5fd_n']}/{spx_total}) · "
+        f"signaler: {', '.join(L['triggers']) or 'inga'}")
+    log(f"Historik: {len(history)} dagar, {history[0]['date']} – {history[-1]['date']}. Skrev {args.out}.")
+
+    if args.no_notify:
+        log("Notiser avstängda (--no-notify).")
+        return 0
+    msg = compose(L)
+    log("Ämne: " + msg["subject"])
+    send_ntfy(L, msg)
+    send_email(L, msg)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

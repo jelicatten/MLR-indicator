@@ -111,10 +111,58 @@
     h1 { font-size: 20px; }
     a { color: inherit; text-decoration: none; }
   }
+
+  /* Flikar */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 0 0 22px; }
+  .tabs button { border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 550; padding: 9px 14px 10px;
+    cursor: pointer; border-bottom: 2.5px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 7px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--blue); font-weight: 650; }
+  .tabs .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sig); display: inline-block; box-shadow: 0 0 0 3px #dcf5e4; }
+  .tabs .dot[hidden] { display: none; }
+  /* Kortfristiga signaler */
+  .st-banner { border-radius: 10px; padding: 14px 16px; margin-top: 22px; border: 1px solid #e2e8f0; background: #f1f5f9; color: #334155; }
+  .st-banner.trig { border-color: #86d9a0; background: #e8f6ec; color: #14532d; }
+  .st-banner .bt { font-size: 17px; font-weight: 700; }
+  .st-banner .bs { margin-top: 2px; font-size: 13px; opacity: 0.9; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
+  .kpi { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px 12px; background: #fff; }
+  .kpi.trig { border-color: #86d9a0; background: #f3fbf5; }
+  .kpi .kt { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .kpi .kn { font-weight: 650; font-size: 15px; }
+  .kpi .kv { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  .kpi .kr { color: var(--muted); font-size: 13px; }
+  .kpi .kd { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #eef1f5; color: #475569; }
+  .pill.on { background: #16a34a; color: #fff; }
+  .st-panel { margin-top: 18px; }
+  .st-panel h3 { font-size: 15px; margin: 0; font-weight: 650; }
+  .st-legend { display: flex; flex-wrap: wrap; gap: 4px 18px; color: var(--muted); font-size: 12.5px; margin: 2px 0 4px; }
+  .st-legend .k { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .st-legend .k.dash { height: 0; border-top: 2px dashed; background: none !important; border-radius: 0; }
+  .st-legend .gd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--sig); vertical-align: middle; margin-right: 6px; }
+  #stChartbox { position: relative; }
+  #stTip { top: 8px; }
+  .explain { border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 4px 16px; }
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: 1fr; }
+    .tabs button { font-size: 14px; padding: 8px 10px 9px; }
+    .kpi .kv { font-size: 28px; }
+  }
+  @media print {
+    .tabs { display: none !important; }
+    .kpis { grid-template-columns: repeat(3, 1fr); }
+    #stChartbox svg.chart { height: auto !important; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <nav class="tabs" role="tablist" aria-label="Välj vy">
+    <button type="button" role="tab" id="tab-mlr" data-tab="mlr" aria-controls="view-mlr" aria-selected="true">MLR-indikatorn</button>
+    <button type="button" role="tab" id="tab-short" data-tab="short-term" aria-controls="view-short" aria-selected="false" tabindex="-1">Kortfristiga signaler<span class="dot" id="stDot" hidden title="Minst en kortfristig signal är utlöst"></span></button>
+  </nav>
+  <div id="view-mlr" role="tabpanel" aria-labelledby="tab-mlr">
   <header class="top">
     <div>
       <h1>MLR-indikatorn &amp; Marknaden</h1>
@@ -167,6 +215,42 @@
       </div>
     </section>
     <footer>Källa: StockCharts.com dagliga stängningskurser: $COMPQ, SPY, QQQ och de 9 breddsymbolerna. SPY och QQQ visas utdelningsjusterade bakåt i tiden, så som StockCharts publicerar dem. Sidan uppdateras automatiskt varje vardagsmorgon.</footer>
+  </div>
+  </div>
+  <div id="view-short" role="tabpanel" aria-labelledby="tab-short" hidden>
+    <header class="top">
+      <div>
+        <h1>Kortfristiga signaler</h1>
+        <p class="summary" id="stSummary">Laddar data …</p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="printbtn" id="stPrintBtn">Skriv ut / Spara PDF</button>
+        <span class="updated" id="stUpdated"></span>
+      </div>
+    </header>
+    <div id="stError" class="error" hidden></div>
+    <div id="stApp" hidden>
+      <div class="st-banner" id="stBanner"></div>
+      <div class="kpis" id="stKpis"></div>
+      <section>
+        <div class="toolbar">
+          <div class="controls" id="stControls"></div>
+          <div class="small" id="stRangeLabel" style="font-variant-numeric: tabular-nums"></div>
+        </div>
+        <div id="stChartbox"><div id="stTip" class="tip" hidden></div></div>
+        <div class="hint">För muspekaren eller fingret över graferna för att läsa av värdena för en viss dag. Alla tre graferna visar samma datum.</div>
+      </section>
+      <section>
+        <h2>Så fungerar signalerna</h2>
+        <div class="explain rules">
+          <div class="rule"><b>SPY RSI(3) &lt; 20</b>Wilders RSI med längd 3 på SPY:s dagliga stängning (samma beräkning som TradingView). Under 20 betyder att SPY har fallit kraftigt de senaste dagarna, alltså kortsiktigt översålt.</div>
+          <div class="rule"><b>NDFD &lt; 15 %</b>Andelen aktier i Nasdaq 100 som stänger över sitt 5-dagars glidande medelvärde (SMA). Under 15 % betyder att nästan hela Nasdaq 100 är kortsiktigt översålt.</div>
+          <div class="rule"><b>S5FD &lt; 20 %</b>Andelen aktier i S&amp;P 500 som stänger över sitt 5-dagars glidande medelvärde (SMA). Det är måttet ”SPY &gt; 5dma” som Alex Desjardins använder för TQQQ Oversold. Under 20 % betyder en bred, kortsiktig utförsäljning.</div>
+          <div class="rule"><b>Automatisk uppdatering</b>Siffrorna räknas om automatiskt varje vardagskväll runt kl. 21:35 svensk tid (15:35 New York-tid), strax före den amerikanska börsens stängning. Då skickas också kvällens mobilnotis och mejl med alla tre siffrorna, även när ingen signal är utlöst. Kurserna är då dagens senaste kurser strax före stängning. MLR-indikatorn uppdateras som tidigare varje vardagsmorgon.</div>
+        </div>
+      </section>
+      <footer>Källa: Yahoo Finance dagliga kurser (justerade för utdelningar och splitar). NDFD bygger på Nasdaq 100-aktierna och S5FD på S&amp;P 500-aktierna enligt indexens sammansättning i december 2026. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#short-term">https://jelicatten.github.io/MLR-indicator/#short-term</a></footer>
+    </div>
   </div>
 </div>
 <script>
@@ -857,6 +941,363 @@
       el.textContent = "Kunde inte läsa data/mlr_dashboard_data.json (" + err.message + "). Öppna sidan via webbadressen, inte som en lokal fil.";
       document.getElementById("summary").textContent = "";
     });
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  var WD = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+  var RULES = { spy_rsi3: 20, ndfd: 15, s5fd: 20 };
+  var NAMES = { spy_rsi3: "SPY RSI(3)", ndfd: "NDFD", s5fd: "S5FD" };
+  var C_RSI = "#1f5fbf", C_NDFD = "#7c3aed", C_S5FD = "#f08a1d", C_SPY = "#1f2328";
+  var SIG = "#16a34a", GRID = "#e5e7eb", AXIS = "#6b7280", AXISLINE = "#d1d5db";
+
+  var H = [], LATEST = null, META = null;
+  var st = { tf: "1A", hover: null };
+  var rendered = false;
+
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function fmt(v, d) {
+    if (d === undefined) d = 1;
+    if (v === null || v === undefined || isNaN(v)) return "–";
+    var s = Math.abs(v).toFixed(d), parts = s.split(".");
+    var g = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+    return (v < 0 ? "−" : "") + g + (parts[1] ? "," + parts[1] : "");
+  }
+  function shortDate(d) { return d.getUTCDate() + " " + MON[d.getUTCMonth()]; }
+  function longDate(d) { return WD[d.getUTCDay()] + " " + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
+  function tipDate(d) { var w = WD[d.getUTCDay()].slice(0, 3); return w.charAt(0).toUpperCase() + w.slice(1) + " " + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
+  function niceStep(range, target) {
+    var raw = range / target, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  }
+  function triggers(r) {
+    var out = [];
+    ["spy_rsi3", "ndfd", "s5fd"].forEach(function (k) { if (r[k] !== null && r[k] !== undefined && r[k] < RULES[k]) out.push(k); });
+    return out;
+  }
+  function fmtUpdated(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try {
+      return "Senast uppdaterad: " + new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d) + " (svensk tid)";
+    } catch (e) { return "Senast uppdaterad: " + iso; }
+  }
+  function updatedStockholm(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(d);
+    } catch (e) { return iso; }
+  }
+
+  // ---------- flikar ----------
+  function currentTab() { return location.hash === "#short-term" ? "short-term" : "mlr"; }
+  function showTab(tab, updateHash) {
+    var isShort = tab === "short-term";
+    document.getElementById("view-mlr").hidden = isShort;
+    document.getElementById("view-short").hidden = !isShort;
+    var a = document.getElementById("tab-mlr"), b = document.getElementById("tab-short");
+    a.setAttribute("aria-selected", String(!isShort)); b.setAttribute("aria-selected", String(isShort));
+    a.tabIndex = isShort ? -1 : 0; b.tabIndex = isShort ? 0 : -1;
+    document.title = isShort ? "Kortfristiga signaler & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
+    if (updateHash) {
+      var h = isShort ? "#short-term" : "#mlr";
+      if (location.hash !== h) history.replaceState(null, "", h);
+    }
+    if (isShort && H.length) { renderShort(); }
+    else if (!isShort) { window.dispatchEvent(new Event("resize")); }
+  }
+  document.querySelector(".tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]");
+    if (b) showTab(b.getAttribute("data-tab"), true);
+  });
+  document.querySelector(".tabs").addEventListener("keydown", function (e) {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      var next = currentTab() === "mlr" ? "short-term" : "mlr";
+      showTab(next, true);
+      document.getElementById(next === "mlr" ? "tab-mlr" : "tab-short").focus();
+    }
+  });
+  window.addEventListener("hashchange", function () { showTab(currentTab(), false); });
+  document.getElementById("stPrintBtn").addEventListener("click", function () { window.print(); });
+
+  // ---------- sammanfattning ----------
+  function renderSummary() {
+    var L = LATEST, trig = L.triggers || triggers(L);
+    var d = L.date;
+    document.getElementById("stSummary").textContent = "Senaste handelsdag: " + longDate(d) + ".";
+    document.getElementById("stUpdated").textContent = fmtUpdated(META.updated_at_utc);
+    var banner = document.getElementById("stBanner");
+    var when = "Senaste handelsdag " + longDate(d) + (META.updated_at_utc ? " · uppdaterad " + updatedStockholm(META.updated_at_utc) + " (svensk tid)" : "");
+    if (trig.length) {
+      banner.className = "st-banner trig";
+      banner.innerHTML = '<div class="bt">▲ Köpsignal: ' + esc(trig.map(function (k) { return NAMES[k]; }).join(", ")) + " under sin gräns</div>" +
+        '<div class="bs">' + esc(when) + "</div>";
+      document.getElementById("stDot").hidden = false;
+    } else {
+      banner.className = "st-banner";
+      banner.innerHTML = '<div class="bt">Ingen kortfristig köpsignal just nu</div>' +
+        '<div class="bs">Ingen av de tre signalerna ligger under sin gräns. ' + esc(when) + "</div>";
+      document.getElementById("stDot").hidden = true;
+    }
+    function card(k, title, unit, rule, detail, note) {
+      var on = trig.indexOf(k) >= 0;
+      return '<div class="kpi' + (on ? " trig" : "") + '"><div class="kt"><span class="kn">' + title + "</span>" +
+        '<span class="pill' + (on ? " on" : "") + '">' + (on ? "▲ TRIGGER" : "Ingen signal") + "</span></div>" +
+        '<div class="kv">' + fmt(L[k], 1) + unit + "</div>" +
+        '<div class="kr">Signal när ' + rule + (note ? " · " + note : "") + "</div>" +
+        '<div class="kd">' + detail + "</div></div>";
+    }
+    document.getElementById("stKpis").innerHTML =
+      card("spy_rsi3", "SPY RSI(3)", "", "&lt; 20", "SPY stängde på " + fmt(L.spy_close, 2) + " USD", "Wilders RSI, längd 3") +
+      card("ndfd", "NDFD", " %", "&lt; 15 %", (L.ndfd_above !== null && L.ndfd_above !== undefined ? L.ndfd_above + " av " + L.ndfd_n + " aktier över sin 5-dagars SMA" : L.ndfd_n + " aktier"), "Nasdaq 100 &gt; 5SMA") +
+      card("s5fd", "S5FD", " %", "&lt; 20 %", (L.s5fd_above !== null && L.s5fd_above !== undefined ? L.s5fd_above + " av " + L.s5fd_n + " aktier över sin 5-dagars SMA" : L.s5fd_n + " aktier"), "S&amp;P 500 &gt; 5SMA · Alex Prime TQQQ");
+  }
+
+  // ---------- grafer ----------
+  function rangeStart() {
+    var last = H.length - 1;
+    var months = st.tf === "3M" ? 3 : st.tf === "6M" ? 6 : 12;
+    var d = H[last].date;
+    var start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, d.getUTCDate());
+    var a = 0;
+    while (a < last && H[a].t < start) a++;
+    return a;
+  }
+
+  function renderControls() {
+    var opts = [["3M", "3M"], ["6M", "6M"], ["1A", "1Å"]];
+    document.getElementById("stControls").innerHTML = '<div class="seg" role="group" aria-label="Tidsperiod">' + opts.map(function (o) {
+      return '<button type="button" data-sttf="' + o[0] + '" aria-pressed="' + (st.tf === o[0]) + '">' + o[1] + "</button>";
+    }).join("") + "</div>";
+  }
+
+  function renderShort() {
+    if (!H.length) return;
+    rendered = true;
+    renderControls();
+    var box = document.getElementById("stChartbox");
+    var tip = document.getElementById("stTip");
+    var W = Math.max(320, box.clientWidth || 900);
+    var narrow = W < 600;
+    var a = rangeStart(), b = H.length - 1;
+    var rows = H.slice(a, b + 1), n = rows.length;
+    document.getElementById("stRangeLabel").textContent = shortDate(rows[0].date) + " " + rows[0].date.getUTCFullYear() + " – " + shortDate(rows[n - 1].date) + " " + rows[n - 1].date.getUTCFullYear() + " · " + n + " handelsdagar";
+
+    var x0 = narrow ? 38 : 50, x1 = W - (narrow ? 12 : 22);
+    var panels = [
+      { key: "rsi", top: 30, h: narrow ? 150 : 190 },
+      { key: "br", top: 0, h: narrow ? 160 : 200 },
+      { key: "spy", top: 0, h: narrow ? 140 : 180 }
+    ];
+    var gap = 44;
+    panels[1].top = panels[0].top + panels[0].h + gap;
+    panels[2].top = panels[1].top + panels[1].h + gap;
+    var Htot = panels[2].top + panels[2].h + 30;
+    function X(i) { return n > 1 ? x0 + (x1 - x0) * i / (n - 1) : (x0 + x1) / 2; }
+
+    var s = [];
+    s.push('<svg class="chart" id="stChart" viewBox="0 0 ' + W + " " + Htot + '" width="' + W + '" height="' + Htot + '" role="img" aria-label="SPY RSI(3), NDFD och S5FD samt SPY">');
+
+    // rubriker och förklaringar ritas som HTML ovanför, här bara panelrubrik i SVG
+    function title(p, text) {
+      s.push('<text x="' + x0 + '" y="' + (p.top - 12) + '" font-size="' + (narrow ? 12 : 13.5) + '" font-weight="650" fill="#1f2328">' + text + "</text>");
+    }
+    function yAxis(p, lo, hi, step, suffix) {
+      var y = function (v) { return p.top + p.h - (v - lo) / (hi - lo) * p.h; };
+      for (var v = lo; v <= hi + 1e-9; v += step) {
+        var yy = y(v);
+        s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="' + GRID + '"/>');
+        s.push('<text x="' + (x0 - 6) + '" y="' + (yy + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + AXIS + '">' + fmt(v, 0) + (suffix || "") + "</text>");
+      }
+      return y;
+    }
+    function line(p, y, key, color, width) {
+      var d = "", pen = false;
+      rows.forEach(function (r, i) {
+        var v = r[key];
+        if (v === null || v === undefined) { pen = false; return; }
+        d += (pen ? "L" : "M") + X(i).toFixed(1) + " " + y(v).toFixed(1) + " ";
+        pen = true;
+      });
+      s.push('<path d="' + d.trim() + '" fill="none" stroke="' + color + '" stroke-width="' + (width || 1.6) + '" stroke-linejoin="round"/>');
+    }
+    function threshold(p, y, v, color, label, right) {
+      var yy = y(v);
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="' + color + '" stroke-width="1.2" stroke-dasharray="5 4"/>');
+      s.push('<text x="' + (right ? x1 - 4 : x0 + 4) + '" y="' + (yy - 4).toFixed(1) + '" text-anchor="' + (right ? "end" : "start") + '" font-size="11" fill="' + color + '">' + label + "</text>");
+    }
+    function markers(y, key, th) {
+      rows.forEach(function (r, i) {
+        if (r[key] !== null && r[key] < th) s.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + y(r[key]).toFixed(1) + '" r="3.2" fill="' + SIG + '" stroke="#fff" stroke-width="0.8"/>');
+      });
+    }
+
+    // Panel 1: RSI
+    var p1 = panels[0];
+    title(p1, "SPY RSI(3)");
+    var y1 = yAxis(p1, 0, 100, 25, "");
+    threshold(p1, y1, 20, SIG, "Signal &lt; 20", false);
+    line(p1, y1, "spy_rsi3", C_RSI, 1.6);
+    markers(y1, "spy_rsi3", 20);
+
+    // Panel 2: breadth
+    var p2 = panels[1];
+    title(p2, "NDFD och S5FD – andel aktier över 5-dagars SMA");
+    var y2 = yAxis(p2, 0, 100, 25, " %");
+    line(p2, y2, "s5fd", C_S5FD, 1.6);
+    line(p2, y2, "ndfd", C_NDFD, 1.6);
+    threshold(p2, y2, 20, C_S5FD, "S5FD signal &lt; 20 %", true);
+    threshold(p2, y2, 15, C_NDFD, "NDFD signal &lt; 15 %", false);
+    rows.forEach(function (r, i) {
+      if (r.ndfd !== null && r.ndfd < 15) s.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + y2(r.ndfd).toFixed(1) + '" r="3.2" fill="' + SIG + '" stroke="#fff" stroke-width="0.8"/>');
+      if (r.s5fd !== null && r.s5fd < 20) s.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + y2(r.s5fd).toFixed(1) + '" r="3.2" fill="' + SIG + '" stroke="#fff" stroke-width="0.8"/>');
+    });
+
+    // Panel 3: SPY
+    var p3 = panels[2];
+    title(p3, "SPY");
+    var lo = Infinity, hi = -Infinity;
+    rows.forEach(function (r) { if (r.spy_close !== null) { lo = Math.min(lo, r.spy_close); hi = Math.max(hi, r.spy_close); } });
+    var pad = (hi - lo) * 0.06 || 1;
+    lo -= pad; hi += pad;
+    var step = niceStep(hi - lo, 4);
+    var loT = Math.floor(lo / step) * step, hiT = Math.ceil(hi / step) * step;
+    var y3 = yAxis(p3, loT, hiT, step, "");
+    // markera dagar då minst en signal var utlöst som grön prick på SPY-kurvan
+    line(p3, y3, "spy_close", C_SPY, 1.6);
+    rows.forEach(function (r, i) {
+      if (r.spy_close !== null && triggers(r).length) s.push('<circle cx="' + X(i).toFixed(1) + '" cy="' + y3(r.spy_close).toFixed(1) + '" r="3.4" fill="' + SIG + '" stroke="#fff" stroke-width="0.8"/>');
+    });
+
+    // x-axel
+    var lastMonth = -1, lastLabelX = -1e9;
+    rows.forEach(function (r, i) {
+      var m = r.date.getUTCMonth() + r.date.getUTCFullYear() * 12;
+      if (m !== lastMonth) {
+        lastMonth = m;
+        var xx = X(i);
+        if (i > 0 && xx - lastLabelX > (narrow ? 44 : 56) && x1 - xx > 20) {
+          var lab = MON[r.date.getUTCMonth()] + (r.date.getUTCMonth() === 0 || i === 0 ? " " + r.date.getUTCFullYear() : "");
+          [p1, p2, p3].forEach(function (p) {
+            s.push('<line x1="' + xx.toFixed(1) + '" x2="' + xx.toFixed(1) + '" y1="' + p.top + '" y2="' + (p.top + p.h) + '" stroke="' + GRID + '" stroke-dasharray="2 3"/>');
+          });
+          s.push('<text x="' + xx.toFixed(1) + '" y="' + (p3.top + p3.h + 18) + '" text-anchor="middle" font-size="11" fill="' + AXIS + '">' + lab + "</text>");
+          lastLabelX = xx;
+        }
+      }
+    });
+    [p1, p2, p3].forEach(function (p) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + (p.top + p.h) + '" y2="' + (p.top + p.h) + '" stroke="' + AXISLINE + '"/>');
+    });
+    s.push('<g id="stCross" style="display:none"><line y1="' + p1.top + '" y2="' + (p3.top + p3.h) + '" stroke="#9ca3af" stroke-dasharray="3 3"/></g>');
+    s.push('<rect id="stOverlay" x="' + x0 + '" y="' + p1.top + '" width="' + (x1 - x0) + '" height="' + (p3.top + p3.h - p1.top) + '" fill="transparent"/>');
+    s.push("</svg>");
+
+    var legend = '<div class="st-legend">' +
+      '<span><i class="k" style="background:' + C_RSI + '"></i>SPY RSI(3)</span>' +
+      '<span><i class="k dash" style="border-color:' + SIG + '"></i>Gräns 20</span>' +
+      '<span><i class="gd"></i>Dag under gränsen</span></div>';
+    var legend2 = '<div class="st-legend">' +
+      '<span><i class="k" style="background:' + C_NDFD + '"></i>NDFD (Nasdaq 100)</span>' +
+      '<span><i class="k" style="background:' + C_S5FD + '"></i>S5FD (S&amp;P 500)</span>' +
+      '<span><i class="k dash" style="border-color:' + C_NDFD + '"></i>NDFD-gräns 15 %</span>' +
+      '<span><i class="k dash" style="border-color:' + C_S5FD + '"></i>S5FD-gräns 20 %</span>' +
+      '<span><i class="gd"></i>Dag under gränsen</span></div>';
+    var legend3 = '<div class="st-legend"><span><i class="k" style="background:' + C_SPY + '"></i>SPY stängning</span>' +
+      '<span><i class="gd"></i>Dag då minst en av de tre signalerna var utlöst</span></div>';
+
+    // Behåll tooltip-elementet
+    box.innerHTML = legend + s.join("") ;
+    // Lägg in förklaringar för panel 2 och 3 genom att placera dem absolut? Enklare: en gemensam förklaring under.
+    box.insertAdjacentHTML("beforeend", '<div class="st-legend" style="margin-top:6px">' +
+      '<span><i class="k" style="background:' + C_NDFD + '"></i>NDFD (Nasdaq 100 &gt; 5SMA)</span>' +
+      '<span><i class="k" style="background:' + C_S5FD + '"></i>S5FD (S&amp;P 500 &gt; 5SMA)</span>' +
+      '<span><i class="k" style="background:' + C_SPY + '"></i>SPY</span>' +
+      '<span><i class="gd"></i>Grön prick = signal utlöst</span></div>');
+    box.appendChild(tip);
+    void legend2; void legend3;
+
+    var svg = document.getElementById("stChart");
+    var cross = document.getElementById("stCross");
+    function hideHover() { st.hover = null; cross.style.display = "none"; tip.hidden = true; }
+    function showHover(clientX) {
+      var rect = svg.getBoundingClientRect();
+      var sx = (clientX - rect.left) * (W / rect.width);
+      var i = Math.round((sx - x0) / (x1 - x0) * (n - 1));
+      i = Math.max(0, Math.min(n - 1, i));
+      st.hover = i;
+      var xx = X(i);
+      cross.style.display = "";
+      var ln = cross.querySelector("line");
+      ln.setAttribute("x1", xx.toFixed(1)); ln.setAttribute("x2", xx.toFixed(1));
+      var r = rows[i], tg = triggers(r);
+      function row(label, val, color, strong) {
+        return '<div class="row"><span>' + (color ? '<i class="sw" style="background:' + color + '"></i>' : "") + label + '</span><span class="v' + (strong ? " strong" : "") + '">' + val + "</span></div>";
+      }
+      tip.innerHTML = '<div style="font-weight:600;margin-bottom:3px">' + esc(tipDate(r.date)) + "</div>" +
+        row("SPY RSI(3)", fmt(r.spy_rsi3, 1) + (r.spy_rsi3 < 20 ? " ▲" : ""), C_RSI, r.spy_rsi3 < 20) +
+        row("NDFD", fmt(r.ndfd, 1) + " %" + (r.ndfd < 15 ? " ▲" : ""), C_NDFD, r.ndfd < 15) +
+        row("S5FD", fmt(r.s5fd, 1) + " %" + (r.s5fd < 20 ? " ▲" : ""), C_S5FD, r.s5fd < 20) +
+        row("SPY", fmt(r.spy_close, 2), C_SPY, false) +
+        (tg.length ? '<div style="color:' + SIG + ';font-weight:600;margin-top:3px">Signal: ' + esc(tg.map(function (k) { return NAMES[k]; }).join(", ")) + "</div>" : "");
+      tip.hidden = false;
+      var px = xx / W * rect.width;
+      var tw = tip.offsetWidth || 220;
+      var left = px + 14;
+      if (left + tw > rect.width - 4) left = px - tw - 14;
+      tip.style.left = Math.max(0, left) + "px";
+    }
+    svg.addEventListener("pointermove", function (e) { showHover(e.clientX); });
+    svg.addEventListener("pointerdown", function (e) { showHover(e.clientX); });
+    svg.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") hideHover(); });
+  }
+
+  document.getElementById("stControls").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-sttf]");
+    if (!b) return;
+    st.tf = b.getAttribute("data-sttf");
+    st.hover = null;
+    renderShort();
+  });
+  var resizeTimer = null;
+  window.addEventListener("resize", function () {
+    if (document.getElementById("view-short").hidden || !H.length) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(renderShort, 120);
+  });
+
+  fetch("data/short_term_signals.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (json) {
+      META = json;
+      H = (json.history || []).map(function (r) {
+        var t = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10));
+        return { t: t, date: new Date(t), spy_close: r.spy_close, spy_rsi3: r.spy_rsi3, ndfd: r.ndfd, s5fd: r.s5fd };
+      });
+      if (!H.length) throw new Error("ingen historik");
+      var last = H[H.length - 1];
+      LATEST = json.latest || {};
+      LATEST.date = last.date;
+      if (!LATEST.triggers) LATEST.triggers = triggers(LATEST);
+      document.getElementById("stApp").hidden = false;
+      renderSummary();
+      showTab(currentTab(), false);
+      window.__stReady = true;
+    })
+    .catch(function (err) {
+      var el = document.getElementById("stError");
+      el.hidden = false;
+      el.textContent = "Kunde inte läsa data/short_term_signals.json (" + err.message + ").";
+      document.getElementById("stSummary").textContent = "";
+      showTab(currentTab(), false);
+    });
+
+  // Visa rätt flik direkt, även innan datan laddats.
+  showTab(currentTab(), false);
 })();
 </script>
 </body>

@@ -1,0 +1,53 @@
+name: Kvällskörning – Kortfristiga signaler
+
+on:
+  schedule:
+    # 19:35 UTC = 15:35 New York under sommartid (EDT) = 21:35 svensk sommartid (CEST)
+    - cron: "35 19 * * 1-5"
+    # 20:35 UTC = 15:35 New York under vintertid (EST) = 21:35 svensk vintertid (CET)
+    # Skriptet kör bara om klockan i New York är 15:15–16:15, så det andra schemat avslutas tyst.
+    - cron: "35 20 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: short-term-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hämta sajten
+        uses: actions/checkout@v4
+
+      - name: Installera Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installera beroenden
+        run: pip install -r requirements.txt
+
+      - name: Räkna SPY RSI(3), NDFD och S5FD och skicka kvällsnotiser
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+        run: python scripts/update_short_term.py
+
+      - name: Spara ny data om något ändrats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/short_term_signals.json
+          if git diff --cached --quiet; then
+            echo "Ingen ändring i datan."
+          else
+            git commit -m "Uppdatera kortfristiga signaler $(date -u +%Y-%m-%d)"
+            git pull --rebase origin main
+            git push
+          fi
