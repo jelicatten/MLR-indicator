@@ -1,0 +1,44 @@
+name: Uppdatera MLR
+
+on:
+  schedule:
+    # 06:30 UTC = 07:30 svensk vintertid (CET) / 08:30 svensk sommartid (CEST), måndag–fredag
+    - cron: "30 6 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mlr-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hämta sajten
+        uses: actions/checkout@v4
+
+      - name: Installera Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installera beroenden
+        run: pip install -r requirements.txt
+
+      - name: Hämta nya kurser och räkna MLR
+        run: python scripts/update_mlr.py
+
+      - name: Spara ny data om något ändrats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/mlr_dashboard_data.json
+          if git diff --cached --quiet; then
+            echo "Ingen ändring i datan."
+          else
+            git commit -m "Uppdatera MLR-data $(date -u +%Y-%m-%d)"
+            git push
+          fi

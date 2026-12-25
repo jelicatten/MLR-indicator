@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><polygon points=%221,14 8,2 15,14%22 fill=%22%2316a34a%22/></svg>">
+<title>MLR-indikatorn &amp; Marknaden</title>
+<style>
+  :root {
+    --bg: #ffffff; --text: #1f2328; --muted: #6b7280; --faint: #9ca3af;
+    --border: #e5e7eb; --border2: #d1d5db; --card: #fafafa;
+    --blue: #1f5fbf; --orange: #f08a1d; --gray: #8a8f98; --yellow: #ca8a04;
+    --green: #3aa655; --sig: #16a34a; --deep: #14532d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px; line-height: 1.5; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; }
+  header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  h1 { font-size: 26px; margin: 0 0 4px; font-weight: 700; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 0 0 10px; font-weight: 650; }
+  .summary { color: var(--muted); margin: 0; }
+  .head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .updated { color: var(--muted); font-size: 12.5px; }
+  button { font-family: inherit; }
+  .printbtn { border: 1px solid var(--border2); background: #fff; color: var(--text); border-radius: 6px;
+    padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  .printbtn:hover { background: #f3f4f6; }
+  section { margin-top: 26px; }
+  .strip { display: flex; flex-wrap: wrap; gap: 10px 28px; align-items: center; justify-content: space-between;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .strip-vals { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: baseline; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+  .small { color: var(--muted); font-size: 12.5px; }
+  .badge { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .badge.ok { background: #e8f6ec; color: #166534; }
+  .badge.warn { background: #fdf3e3; color: #9a5b06; }
+  .badge.sig { background: #16a34a; color: #fff; font-weight: 600; }
+  .badge.deep { background: #14532d; color: #fff; font-weight: 600; }
+  .loaded { color: #9a5b06; background: #fdf3e3; border-radius: 6px; padding: 0 7px; }
+  .seg { display: inline-flex; border: 1px solid var(--border2); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; color: var(--muted); padding: 4px 11px; font-size: 13px; cursor: pointer; border-right: 1px solid var(--border); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: #eef3fb; color: var(--blue); font-weight: 600; }
+  .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding-bottom: 6px; }
+  .toolbar .btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .btn { border: 1px solid var(--border2); background: #fff; color: var(--text); border-radius: 6px;
+    padding: 3px 10px; font-size: 13px; line-height: 18px; cursor: pointer; }
+  .btn:hover:not(.off) { background: #f3f4f6; }
+  .btn.off { opacity: 0.45; cursor: default; }
+  .chartbox { position: relative; width: 100%; }
+  svg.chart { display: block; width: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .tip { position: absolute; top: 36px; background: #fff; border: 1px solid var(--border2); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; line-height: 18px; pointer-events: none; min-width: 220px; z-index: 2;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .tip .row { display: flex; justify-content: space-between; gap: 16px; }
+  .tip .row .v { font-variant-numeric: tabular-nums; }
+  .tip .row .v.strong { font-weight: 600; }
+  .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .nav { position: relative; width: 100%; margin-top: 2px; }
+  .nav svg { display: block; width: 100%; }
+  .track { position: absolute; top: 0; height: 86%; cursor: pointer; touch-action: none; }
+  .shade { position: absolute; top: 0; bottom: 0; background: #fff; opacity: 0.6; }
+  .window { position: absolute; top: 0; bottom: 0; border: 1.5px solid var(--blue); background-color: rgba(31,95,191,0.08); }
+  .handle { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; }
+  .handle i { position: absolute; top: 30%; bottom: 30%; width: 4px; border-radius: 2px; background: var(--blue); }
+  .hint { color: var(--muted); font-size: 12.5px; padding-top: 4px; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; }
+  .legend h3 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+  .lg { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+  .lg .k { display: inline-block; width: 22px; height: 3px; border-radius: 2px; flex: 0 0 auto; position: relative; top: -3px; }
+  .lg .tri { flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 12px solid var(--sig); position: relative; top: -1px; margin: 0 4px; }
+  .lg .tri.deep { border-bottom-color: var(--deep); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; background: var(--card); }
+  td.num, th.num { text-align: right; }
+  tr.total td { font-weight: 650; background: var(--card); }
+  .pos { color: #15803d; } .neg { color: #b91c1c; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+  .fam { margin-top: 14px; }
+  .fam b { display: block; }
+  .fam span { color: var(--text); }
+  a { color: var(--blue); }
+  .rules { display: flex; flex-direction: column; }
+  .rule { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .rule b { display: block; }
+  footer { margin-top: 30px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .error { border: 1px solid #fca5a5; background: #fef2f2; color: #991b1b; padding: 12px 14px; border-radius: 8px; margin-top: 20px; }
+  @media (max-width: 760px) {
+    .wrap { padding: 18px 12px 36px; }
+    .legend { grid-template-columns: 1fr; }
+    .head-actions { align-items: flex-start; }
+    h1 { font-size: 22px; }
+  }
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    body { font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { max-width: none; padding: 0; }
+    .printbtn, .toolbar .btns, .hint, .nav, .controls, .tip { display: none !important; }
+    section { margin-top: 8px; }
+    header.top { break-after: avoid; }
+    .strip { break-after: avoid; }
+    svg.chart { width: auto !important; height: 112mm; max-width: 100%; margin: 0 auto; }
+    h2 { font-size: 15px; margin-bottom: 4px; }
+    th, td { padding: 3px 8px; }
+    .rule, .fam { padding: 3px 0; margin-top: 6px; }
+    footer { margin-top: 10px; }
+    h1 { font-size: 20px; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>MLR-indikatorn &amp; Marknaden</h1>
+      <p class="summary" id="summary">Laddar data …</p>
+    </div>
+    <div class="head-actions">
+      <button type="button" class="printbtn" id="printBtn">Skriv ut / Spara PDF</button>
+      <span class="updated" id="updated"></span>
+    </div>
+  </header>
+  <div id="error" class="error" hidden></div>
+  <div id="app" hidden>
+    <section><div class="strip"><div class="strip-vals" id="strip"></div><div class="controls" id="controls"></div></div></section>
+    <section>
+      <div class="toolbar">
+        <div class="btns">
+          <button type="button" class="btn" id="zin" aria-label="Zooma in">＋ Zooma in</button>
+          <button type="button" class="btn" id="zout" aria-label="Zooma ut">− Zooma ut</button>
+          <button type="button" class="btn" id="pleft" aria-label="Flytta bakåt">◀</button>
+          <button type="button" class="btn" id="pright" aria-label="Flytta framåt">▶</button>
+          <button type="button" class="btn" id="zreset">Återställ zoom</button>
+        </div>
+        <div class="small" id="rangeLabel" style="font-variant-numeric: tabular-nums"></div>
+      </div>
+      <div class="chartbox" id="chartbox"></div>
+      <div class="nav" id="nav"></div>
+      <div class="hint">Zooma: dra vågrätt i någon av graferna för att markera en period, använd ＋ / − eller håll Shift och scrolla. Flytta i sidled: dra i det blå fönstret i listen under grafen, använd ◀ ▶ eller håll Shift och dra i grafen. Dubbelklick i grafen eller ”Återställ zoom” visar hela perioden igen. Båda graferna zoomar och flyttas alltid tillsammans.</div>
+    </section>
+    <section>
+      <h2>Vad som är vad</h2>
+      <div class="legend" id="legend"></div>
+      <p>Så läser du signalen: när både marknaden och MLR har fallit ett tag och börjar vända upp över sina MA10 samtidigt.</p>
+    </section>
+    <section>
+      <h2>De 9 komponenterna i MLR</h2>
+      <p class="small" id="compCaption"></p>
+      <div id="compTable"></div>
+      <div class="fam"><b>% över MA200</b><span>Andelen aktier på respektive marknad som stänger över sitt 200-dagars glidande medelvärde. Guide: <a href="https://chartschool.stockcharts.com/table-of-contents/market-indicators/percent-above-moving-average" target="_blank" rel="noopener">https://chartschool.stockcharts.com/table-of-contents/market-indicators/percent-above-moving-average</a></span></div>
+      <div class="fam"><b>Bullish Percent (P&amp;F)</b><span>Andelen aktier vars point &amp; figure-graf ger köpsignal. Guide: <a href="https://chartschool.stockcharts.com/table-of-contents/market-indicators/bullish-percent-index-bpi" target="_blank" rel="noopener">https://chartschool.stockcharts.com/table-of-contents/market-indicators/bullish-percent-index-bpi</a></span></div>
+      <div class="fam"><b>New 52-week High/Low</b><span>Hur många aktier som når ny 52-veckorshögsta jämfört med ny 52-veckorslägsta. Guide: <a href="https://chartschool.stockcharts.com/table-of-contents/market-indicators/net-new-52-week-highs" target="_blank" rel="noopener">https://chartschool.stockcharts.com/table-of-contents/market-indicators/net-new-52-week-highs</a></span></div>
+    </section>
+    <section>
+      <h2>När blir det aktuellt för köp?</h2>
+      <div class="rules">
+        <div class="rule"><b>1. Förkrav (laddat läge)</b>Indexets MA10 har först fallit under sin MA50, alltså en riktig rekyl och inte bara en kort paus i en upptrend.</div>
+        <div class="rule"><b>2. Köpsignal (grön pil ▲)</b>Första dagen därefter då både MLR-indikatorn och index stänger över sina respektive MA10.</div>
+        <div class="rule"><b>3. MLR under 40</b>Under rekylen ska MLR ha varit nere under 40. Vändningar från högre nivåer räknas inte som köpsignal.</div>
+        <div class="rule"><b>4. Zoner</b>Extra starkt när MLR dessutom varit nere under 20 (köpzon) eller 10 (drömzon).</div>
+        <div class="rule"><b>5. Medelvärden</b>Alla MA-linjer (MA10, MA20, MA50) är enkla glidande medelvärden (SMA), i linje med Fredriks eget upplägg (avgc10/avgc50).</div>
+      </div>
+    </section>
+    <footer>Källa: StockCharts.com dagliga stängningskurser: $COMPQ, SPY, QQQ och de 9 breddsymbolerna. SPY och QQQ visas utdelningsjusterade bakåt i tiden, så som StockCharts publicerar dem. Sidan uppdateras automatiskt varje vardagsmorgon.</footer>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var SYMBOLS = ["$NAA200R", "$SPXA200R", "$NYA200R", "$BPCOMPQ", "$BPSPX", "$BPNYA", "$NAHILO", "$SPXHILO", "$NYHILO"];
+  var MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  var WD = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+  var IDX_NAME = { COMPQ: "Nasdaq Composite", SPY: "SPY", QQQ: "QQQ" };
+  var blue = "#1f5fbf", orange = "#f08a1d", gray = "#8a8f98", green = "#3aa655", yellow = "#ca8a04";
+  var sigGreen = "#16a34a", sigDeep = "#14532d";
+  var grid = "#e5e7eb", axisText = "#6b7280", axisLine = "#d1d5db", tertiary = "#9ca3af";
+
+  var DATA = [], SIGNALS = {};
+  var state = { idx: "COMPQ", tf: "1Y", hover: null, win: null, sel: null, drag: null };
+  var svgEl = null, trackEl = null;
+
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function sma(vals, i, n) {
+    if (i < n - 1) return null;
+    var s = 0;
+    for (var k = i - n + 1; k <= i; k++) s += vals[k];
+    return s / n;
+  }
+  function fmt(v, d) {
+    if (d === undefined) d = 2;
+    if (v === null || v === undefined || isNaN(v)) return "–";
+    var s = Math.abs(v).toFixed(d);
+    var parts = s.split(".");
+    var g = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+    return (v < 0 ? "−" : "") + g + (parts[1] ? "," + parts[1] : "");
+  }
+  function fmtSigned(v, d) { return (v > 0 ? "+" : "") + fmt(v, d); }
+  function shortDate(d) { return d.getUTCDate() + " " + MON[d.getUTCMonth()]; }
+  function longDate(d) { return WD[d.getUTCDay()] + " " + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
+  function tipDate(d) { var w = WD[d.getUTCDay()].slice(0, 3); return w.charAt(0).toUpperCase() + w.slice(1) + " " + d.getUTCDate() + " " + MON[d.getUTCMonth()] + " " + d.getUTCFullYear(); }
+  function niceStep(range, target) {
+    var raw = range / target;
+    var p = Math.pow(10, Math.floor(Math.log10(raw)));
+    var m = raw / p;
+    var n = m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10;
+    return n * p;
+  }
+  function pathOf(xs, ys, y) {
+    var d = "", pen = false;
+    ys.forEach(function (v, i) {
+      if (v === null || v === undefined) { pen = false; return; }
+      d += (pen ? "L" : "M") + xs[i].toFixed(2) + " " + y(v).toFixed(2) + " ";
+      pen = true;
+    });
+    return d.trim();
+  }
+
+  // Köpsignaler (Fredriks filter MA10 < MA50). Laddas när indexets MA10 faller under MA50
+  // under den aktuella rekylen. Löser ut första dagen både index och MLR stänger över sin MA10,
+  // om MLR varit under sin MA10 i rekylen och MLR varit under 40. Medan MA10 ligger under MA50
+  // efter en signal krävs att MLR varit under sin MA10 minst 3 handelsdagar i rad.
+  function signalsFor(idx) {
+    var out = new Map();
+    var armed = false, run = 0, maxRun = 0, minM = Infinity, prev = false, fired = false;
+    DATA.forEach(function (r, i) {
+      var m10 = r.ma10[idx], m50 = r.ma50[idx], mm = r.mlrMA10;
+      if (m10 === null || mm === null) return;
+      if (m50 !== null) { if (m10 < m50) armed = true; else fired = false; }
+      if (r.mlr < mm) { run++; maxRun = Math.max(maxRun, run); } else run = 0;
+      minM = Math.min(minM, r.mlr);
+      var both = r.px[idx] > m10 && r.mlr > mm;
+      if (both && !prev && armed && maxRun >= (fired ? 3 : 1) && minM < 40) { out.set(i, { min: minM }); fired = true; }
+      if (both) { armed = false; maxRun = 0; minM = Infinity; }
+      prev = both;
+    });
+    return out;
+  }
+
+  function buildData(json) {
+    var rows = json.rows;
+    return rows.map(function (r) {
+      var t = Date.UTC(+r.date.slice(0, 4), +r.date.slice(5, 7) - 1, +r.date.slice(8, 10));
+      var num = function (v) { return v === null || v === undefined ? null : v; };
+      return {
+        t: t, date: new Date(t), comps: SYMBOLS.map(function (s) { return r[s]; }),
+        mlr: r.MLR, mlrMA10: num(r.MLR_MA10),
+        px: { COMPQ: r.COMPQ, SPY: r.SPY, QQQ: r.QQQ },
+        ma10: { COMPQ: num(r.COMPQ_MA10), SPY: num(r.SPY_MA10), QQQ: num(r.QQQ_MA10) },
+        ma20: { COMPQ: num(r.COMPQ_MA20), SPY: num(r.SPY_MA20), QQQ: num(r.QQQ_MA20) },
+        ma50: { COMPQ: num(r.COMPQ_MA50), SPY: num(r.SPY_MA50), QQQ: num(r.QQQ_MA50) }
+      };
+    });
+  }
+
+  function lastIdx() { return DATA.length - 1; }
+  function presetWin() {
+    var last = lastIdx();
+    if (state.tf === "ALL") return { a: 0, b: last };
+    var months = state.tf === "6M" ? 6 : state.tf === "1Y" ? 12 : 24;
+    var d = new Date(DATA[last].t);
+    var start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - months, d.getUTCDate());
+    var a = 0;
+    while (a < last && DATA[a].t < start) a++;
+    return { a: a, b: last };
+  }
+  var MIN_SPAN = 4;
+  function clampWin(a, b) {
+    var last = lastIdx();
+    var na = Math.round(a), nb = Math.round(b);
+    if (nb - na < MIN_SPAN) { var c = (na + nb) / 2; na = Math.round(c - MIN_SPAN / 2); nb = na + MIN_SPAN; }
+    if (na < 0) { nb += -na; na = 0; }
+    if (nb > last) { na -= nb - last; nb = last; }
+    na = Math.max(0, na);
+    return { a: na, b: nb };
+  }
+  function currentRange() {
+    var last = lastIdx();
+    var pw = presetWin();
+    var a0 = state.win ? Math.max(0, Math.min(state.win.a, last)) : pw.a;
+    var b0 = state.win ? Math.min(last, Math.max(state.win.b, a0 + 1)) : pw.b;
+    return { a0: a0, b0: b0, pw: pw };
+  }
+  function zoomBy(factor, center) {
+    var R = currentRange();
+    var span = R.b0 - R.a0;
+    var c = center === undefined ? (R.a0 + R.b0) / 2 : center;
+    var ns = Math.max(MIN_SPAN, Math.min(lastIdx(), span * factor));
+    var frac = span > 0 ? (c - R.a0) / span : 0.5;
+    var na = c - frac * ns;
+    state.win = clampWin(na, na + ns);
+    state.hover = null;
+    render();
+  }
+  function panBy(days) {
+    var R = currentRange();
+    var zoomed = R.a0 > 0 || R.b0 < lastIdx();
+    if (!zoomed) return;
+    var span = R.b0 - R.a0;
+    var na = R.a0 + days, nb = R.b0 + days;
+    if (na < 0) { na = 0; nb = na + span; }
+    if (nb > lastIdx()) { nb = lastIdx(); na = nb - span; }
+    state.win = { a: na, b: nb };
+    state.hover = null;
+    render();
+  }
+  function resetZoom() { state.win = null; state.hover = null; render(); }
+
+  var W = 1180, x0 = 14, x1 = 1108;
+  var mlrY0 = 34, mlrY1 = 330, pxY0 = 410, pxY1 = 706, H = 748;
+
+  function geometry() {
+    var R = currentRange();
+    var view = DATA.slice(R.a0, R.b0 + 1);
+    var n = view.length;
+    var xs = view.map(function (_, i) { return n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1); });
+    return { R: R, view: view, n: n, xs: xs };
+  }
+
+  function svgX(clientX) {
+    if (!svgEl) return x0;
+    var rect = svgEl.getBoundingClientRect();
+    return ((clientX - rect.left) / rect.width) * W;
+  }
+  function viewIndexAt(vx) {
+    var n = geometry().n;
+    var i = Math.round(((vx - x0) / (x1 - x0)) * (n - 1));
+    return Math.max(0, Math.min(n - 1, i));
+  }
+
+  function renderStrip() {
+    var last = lastIdx(), L = DATA[last], idx = state.idx, name = IDX_NAME[idx];
+    var idxClose = L.px[idx], idxMA10 = L.ma10[idx];
+    var mlrMA10 = L.mlrMA10;
+    var idxAbove = idxClose > idxMA10, mlrAbove = L.mlr > mlrMA10;
+    var P = DATA[last - 1];
+    var idxUp = idxClose > P.px[idx], mlrUp = L.mlr > P.mlr;
+    var lage = idxAbove && mlrAbove
+      ? (idxUp && mlrUp ? "Båda över MA10 och vänder upp" : "Båda över MA10")
+      : idxAbove ? name + " över MA10, MLR under" : mlrAbove ? "MLR över MA10, " + name + " under" : "Båda under MA10";
+    var loaded = L.ma10[idx] !== null && L.ma50[idx] !== null && L.ma10[idx] < L.ma50[idx];
+    var sig = SIGNALS[idx].get(last);
+    var html = "";
+    html += '<span class="muted">' + esc(longDate(L.date)) + "</span>";
+    html += "<span><span class=\"muted\">MLR </span>" + fmt(L.mlr) + '<span class="muted"> · MA10 ' + fmt(mlrMA10) + " · " + (mlrAbove ? "över" : "under") + " med " + fmt(Math.abs(L.mlr - mlrMA10)) + "</span></span>";
+    html += "<span><span class=\"muted\">" + esc(name) + " </span>" + fmt(idxClose) + '<span class="muted"> · MA10 ' + fmt(idxMA10) + " · " + (idxAbove ? "över" : "under") + " med " + fmt(Math.abs(idxClose - idxMA10)) + "</span></span>";
+    html += loaded ? '<span class="loaded">Laddat läge: ' + esc(name) + " MA10 under MA50</span>" : '<span class="muted">' + esc(name) + " MA10 över MA50</span>";
+    html += '<span class="badge ' + (idxAbove && mlrAbove ? "ok" : "warn") + '">' + esc(lage) + "</span>";
+    if (sig) {
+      var deep = sig.min < 20;
+      html += '<span class="badge ' + (deep ? "deep" : "sig") + '" id="sigBadge">▲ Köpsignal ' + esc(shortDate(L.date) + " " + L.date.getUTCFullYear()) + (deep ? (sig.min < 10 ? " (MLR < 10)" : " (MLR < 20)") : "") + "</span>";
+    } else {
+      // senaste köpsignal, om den inte är idag
+      var keys = Array.from(SIGNALS[idx].keys());
+      if (keys.length) {
+        var k = keys[keys.length - 1];
+        html += '<span class="muted">Senaste köpsignal: ' + esc(shortDate(DATA[k].date) + " " + DATA[k].date.getUTCFullYear()) + "</span>";
+      }
+    }
+    document.getElementById("strip").innerHTML = html;
+
+    var seg = function (items, cur, attr) {
+      return '<div class="seg">' + items.map(function (it) {
+        return '<button type="button" data-' + attr + '="' + it[0] + '" aria-pressed="' + (cur === it[0]) + '">' + it[1] + "</button>";
+      }).join("") + "</div>";
+    };
+    document.getElementById("controls").innerHTML =
+      seg([["COMPQ", "Nasdaq Composite"], ["SPY", "SPY"], ["QQQ", "QQQ"]], idx, "idx") +
+      seg([["6M", "6M"], ["1Y", "1Å"], ["2Y", "2Å"], ["ALL", "Alla"]], state.tf, "tf");
+  }
+
+  function renderChart() {
+    var idx = state.idx, name = IDX_NAME[idx];
+    var G = geometry(), R = G.R, view = G.view, n = G.n, xs = G.xs;
+    var a0 = R.a0, b0 = R.b0;
+    var step = n > 1 ? (x1 - x0) / (n - 1) : 10;
+    var tight = n <= 45;
+    var fitY = state.win !== null && b0 - a0 < 200;
+    var zoomed = a0 > 0 || b0 < lastIdx();
+
+    var pxVals = [];
+    view.forEach(function (r) {
+      pxVals.push(r.px[idx]);
+      ["ma10", "ma20", "ma50"].forEach(function (m) { if (r[m][idx] !== null) pxVals.push(r[m][idx]); });
+    });
+    var pMin = Math.min.apply(null, pxVals), pMax = Math.max.apply(null, pxVals);
+    var pStep = niceStep(Math.max(pMax - pMin, 1e-6), tight ? 6 : 7);
+    var pLo = Math.floor(pMin / pStep) * pStep - (pMin - Math.floor(pMin / pStep) * pStep < pStep * 0.15 ? pStep : 0);
+    var pHiRaw = Math.ceil(pMax / pStep) * pStep;
+    var pHi = pHiRaw - pMax < pStep * 0.15 ? pHiRaw + pStep : pHiRaw;
+    var yPx = function (v) { return pxY1 - ((v - pLo) / (pHi - pLo)) * (pxY1 - pxY0); };
+    var pxTicks = [];
+    for (var v = pLo; v <= pHi + 1e-9; v += pStep) pxTicks.push(v);
+    var pxDec = pStep < 1 ? 2 : pStep < 5 && idx !== "COMPQ" ? 1 : 0;
+
+    var mMax = 0;
+    view.forEach(function (r) { mMax = Math.max(mMax, r.mlr, r.mlrMA10 === null ? 0 : r.mlrMA10); });
+    var mLo = 0, mHi = mMax > 80 ? Math.ceil(mMax / 10) * 10 : 80, mStep = 10;
+    if (fitY) {
+      var lo = Infinity, hi = -Infinity;
+      view.forEach(function (r) {
+        lo = Math.min(lo, r.mlr, r.mlrMA10 === null ? r.mlr : r.mlrMA10);
+        hi = Math.max(hi, r.mlr, r.mlrMA10 === null ? r.mlr : r.mlrMA10);
+      });
+      var near = Math.max(4, (hi - lo) * 0.25);
+      if (lo - 20 <= near) lo = Math.min(lo, 20);
+      if (lo - 10 <= near) lo = Math.min(lo, 10);
+      var pad = Math.max(2, (hi - lo) * 0.08);
+      mStep = niceStep(hi - lo + 2 * pad, 6);
+      mLo = Math.max(0, Math.floor((lo - pad) / mStep) * mStep);
+      mHi = Math.ceil((hi + pad) / mStep) * mStep;
+      if (mHi <= mLo) mHi = mLo + mStep;
+    }
+    var yMlr = function (v) { return mlrY1 - ((v - mLo) / (mHi - mLo)) * (mlrY1 - mlrY0); };
+    var mlrTicks = [];
+    for (var mv = mLo; mv <= mHi + 1e-9; mv += mStep) mlrTicks.push(Math.round(mv * 1000) / 1000);
+    var mlrDec = mStep < 1 ? 1 : 0;
+
+    var xTicks = [];
+    var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+    var yy = function (d) { return String(d.getUTCFullYear()).slice(2); };
+    if (n < 45) {
+      var stride = n <= 14 ? 1 : n <= 28 ? 2 : 3;
+      for (var i = n - 1; i >= 0; i -= stride) {
+        var d = view[i].date;
+        xTicks.unshift({ i: i, label: d.getUTCDate() + " " + MON[d.getUTCMonth()] + (d.getUTCMonth() === 0 && d.getUTCDate() <= 3 ? " " + yy(d) : "") });
+      }
+    } else if (n <= 135) {
+      var seen = {};
+      view.forEach(function (r, i) {
+        var d = r.date;
+        var half = d.getUTCDate() < 15 ? 0 : 1;
+        var key = d.getUTCFullYear() + "-" + d.getUTCMonth() + "-" + half;
+        if (seen[key]) return;
+        seen[key] = true;
+        var target = half === 0 ? 1 : 15;
+        xTicks.push({ i: i, label: target + " " + MON[d.getUTCMonth()] + (d.getUTCMonth() === 0 && half === 0 ? " " + yy(d) : "") });
+      });
+    } else {
+      var strideM = n > 760 ? 6 : n > 380 ? 3 : n > 190 ? 2 : 1;
+      var starts = [];
+      view.forEach(function (r, i) {
+        if (i === 0) return;
+        var prev = view[i - 1].date;
+        if (r.date.getUTCMonth() !== prev.getUTCMonth() || r.date.getUTCFullYear() !== prev.getUTCFullYear()) starts.push(i);
+      });
+      starts.forEach(function (i, k) {
+        if ((starts.length - 1 - k) % strideM !== 0) return;
+        var d = view[i].date;
+        xTicks.push({ i: i, label: cap(MON[d.getUTCMonth()]) + " " + yy(d) });
+      });
+    }
+
+    var s = [];
+    s.push('<svg class="chart" id="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="MLR-indikatorn med MA10 överst, ' + esc(name) + ' med MA10, MA20 och MA50 under" style="cursor:' + (state.drag && state.drag.kind === "chart" && state.drag.mode === "pan" ? "grabbing" : "crosshair") + '">');
+    s.push('<defs><clipPath id="mlrClipTop"><rect x="' + x0 + '" y="' + (mlrY0 - 10) + '" width="' + (x1 - x0) + '" height="' + (mlrY1 - mlrY0 + 10) + '"/></clipPath>');
+    s.push('<clipPath id="mlrClipBot"><rect x="' + x0 + '" y="' + (pxY0 - 10) + '" width="' + (x1 - x0) + '" height="' + (pxY1 - pxY0 + 10) + '"/></clipPath></defs>');
+    xTicks.forEach(function (t) {
+      s.push('<line x1="' + xs[t.i] + '" x2="' + xs[t.i] + '" y1="' + (mlrY0 - 10) + '" y2="' + mlrY1 + '" stroke="' + grid + '" stroke-width="1" opacity="0.7"/>');
+      s.push('<line x1="' + xs[t.i] + '" x2="' + xs[t.i] + '" y1="' + (pxY0 - 10) + '" y2="' + pxY1 + '" stroke="' + grid + '" stroke-width="1" opacity="0.7"/>');
+    });
+    s.push('<text x="' + x0 + '" y="18" fill="#1f2328" font-size="15" font-weight="600">Breadth indicator Nasdaq, SP500, NYSE (%&gt;ma200, bullish %, high-low %)</text>');
+    s.push('<g font-size="12" fill="' + axisText + '">');
+    s.push('<line x1="' + (x1 - 215) + '" x2="' + (x1 - 195) + '" y1="14" y2="14" stroke="' + blue + '" stroke-width="2.5"/><text x="' + (x1 - 190) + '" y="18">MLR Indicator</text>');
+    s.push('<line x1="' + (x1 - 80) + '" x2="' + (x1 - 60) + '" y1="14" y2="14" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x1 - 55) + '" y="18">MA10</text></g>');
+    mlrTicks.forEach(function (v) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMlr(v) + '" y2="' + yMlr(v) + '" stroke="' + grid + '" stroke-width="1"/>');
+      s.push('<text x="' + (x1 + 10) + '" y="' + (yMlr(v) + 4) + '" fill="' + axisText + '" font-size="12">' + fmt(v, mlrDec) + "</text>");
+    });
+    if (20 >= mLo && 20 <= mHi) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMlr(20) + '" y2="' + yMlr(20) + '" stroke="#22c55e" stroke-width="1.6" opacity="0.75"/>');
+      s.push('<text x="' + (x0 + 6) + '" y="' + (yMlr(20) - 6) + '" fill="#22c55e" font-size="11">20</text>');
+      s.push('<text x="' + (x1 + 10) + '" y="' + (yMlr(20) + 4) + '" fill="#22c55e" font-size="12">20</text>');
+    }
+    if (10 >= mLo && 10 <= mHi) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMlr(10) + '" y2="' + yMlr(10) + '" stroke="#15803d" stroke-width="1.6" opacity="0.8"/>');
+      s.push('<text x="' + (x0 + 6) + '" y="' + (yMlr(10) - 6) + '" fill="#15803d" font-size="11">10</text>');
+      s.push('<text x="' + (x1 + 10) + '" y="' + (yMlr(10) + 4) + '" fill="#15803d" font-size="12">10</text>');
+    }
+    var dots = function (ys, y, color) {
+      if (!tight) return "";
+      return ys.map(function (v, i) { return v === null ? "" : '<circle cx="' + xs[i] + '" cy="' + y(v) + '" r="' + (n <= 25 ? 3 : 2.2) + '" fill="' + color + '"/>'; }).join("");
+    };
+    s.push('<g clip-path="url(#mlrClipTop)">');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.mlrMA10; }), yMlr) + '" fill="none" stroke="' + orange + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.mlr; }), yMlr) + '" fill="none" stroke="' + blue + '" stroke-width="' + (tight ? 2.2 : 1.8) + '"/>');
+    s.push(dots(view.map(function (r) { return r.mlrMA10; }), yMlr, orange));
+    s.push(dots(view.map(function (r) { return r.mlr; }), yMlr, blue));
+    s.push("</g>");
+
+    s.push('<text x="' + x0 + '" y="' + (pxY0 - 20) + '" fill="#1f2328" font-size="15" font-weight="600">' + esc(name) + "</text>");
+    s.push('<g font-size="12" fill="' + axisText + '">');
+    s.push('<line x1="' + (x0 + 170) + '" x2="' + (x0 + 190) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + blue + '" stroke-width="2.5"/><text x="' + (x0 + 195) + '" y="' + (pxY0 - 20) + '">Pris</text>');
+    s.push('<line x1="' + (x0 + 235) + '" x2="' + (x0 + 255) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x0 + 260) + '" y="' + (pxY0 - 20) + '">MA10</text>');
+    s.push('<line x1="' + (x0 + 305) + '" x2="' + (x0 + 325) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + gray + '" stroke-width="2.5"/><text x="' + (x0 + 330) + '" y="' + (pxY0 - 20) + '">MA20</text>');
+    s.push('<line x1="' + (x0 + 375) + '" x2="' + (x0 + 395) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + yellow + '" stroke-width="2.5"/><text x="' + (x0 + 400) + '" y="' + (pxY0 - 20) + '">MA50</text>');
+    s.push('<polygon points="' + (x0 + 450) + "," + (pxY0 - 19) + " " + (x0 + 456) + "," + (pxY0 - 30) + " " + (x0 + 462) + "," + (pxY0 - 19) + '" fill="' + sigGreen + '"/><text x="' + (x0 + 467) + '" y="' + (pxY0 - 20) + '">Köpsignal</text></g>');
+    pxTicks.forEach(function (v) {
+      s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yPx(v) + '" y2="' + yPx(v) + '" stroke="' + grid + '" stroke-width="1"/>');
+      s.push('<text x="' + (x1 + 10) + '" y="' + (yPx(v) + 4) + '" fill="' + axisText + '" font-size="12">' + fmt(v, pxDec) + "</text>");
+    });
+    s.push('<g clip-path="url(#mlrClipBot)">');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma50[idx]; }), yPx) + '" fill="none" stroke="' + yellow + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma20[idx]; }), yPx) + '" fill="none" stroke="' + gray + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma10[idx]; }), yPx) + '" fill="none" stroke="' + orange + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.px[idx]; }), yPx) + '" fill="none" stroke="' + blue + '" stroke-width="' + (tight ? 2.2 : 1.8) + '"/>');
+    s.push(dots(view.map(function (r) { return r.px[idx]; }), yPx, blue));
+    s.push("</g>");
+
+    var sigCount = 0;
+    view.forEach(function (r, i) {
+      var sg = SIGNALS[idx].get(a0 + i);
+      if (!sg) return;
+      sigCount++;
+      var deep = sg.min < 20;
+      var col = deep ? sigDeep : sigGreen;
+      var tri = function (cx, top) { return (cx - 7) + "," + (top + 12) + " " + cx + "," + top + " " + (cx + 7) + "," + (top + 12); };
+      var ym = Math.min(mlrY1 - 16, yMlr(r.mlr) + 8);
+      var yp = Math.min(pxY1 - 16, yPx(r.px[idx]) + 8);
+      s.push('<g class="sigmark" data-date="' + r.date.toISOString().slice(0, 10) + '" data-deep="' + deep + '">');
+      if (deep) s.push('<circle cx="' + xs[i] + '" cy="' + (ym + 7) + '" r="11" fill="none" stroke="' + sigDeep + '" stroke-width="1.6"/>');
+      s.push('<polygon points="' + tri(xs[i], ym) + '" fill="' + col + '"/>');
+      if (deep) s.push('<circle cx="' + xs[i] + '" cy="' + (yp + 7) + '" r="11" fill="none" stroke="' + sigDeep + '" stroke-width="1.6"/>');
+      s.push('<polygon points="' + tri(xs[i], yp) + '" fill="' + col + '"/>');
+      if (deep) s.push('<text x="' + xs[i] + '" y="' + (ym + 32) + '" fill="' + sigDeep + '" font-size="11" font-weight="600" text-anchor="middle">' + (sg.min < 10 ? "&lt;10" : "&lt;20") + "</text>");
+      s.push("</g>");
+    });
+
+    s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + mlrY1 + '" y2="' + mlrY1 + '" stroke="' + axisLine + '" stroke-width="1"/>');
+    s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + pxY1 + '" y2="' + pxY1 + '" stroke="' + axisLine + '" stroke-width="1"/>');
+    xTicks.forEach(function (t) {
+      var fs = n < 45 ? 12.5 : 12;
+      s.push('<line x1="' + xs[t.i] + '" x2="' + xs[t.i] + '" y1="' + pxY1 + '" y2="' + (pxY1 + 5) + '" stroke="' + axisLine + '"/>');
+      s.push('<text x="' + xs[t.i] + '" y="' + (pxY1 + 20) + '" fill="' + axisText + '" font-size="' + fs + '" text-anchor="middle">' + esc(t.label) + "</text>");
+      s.push('<line x1="' + xs[t.i] + '" x2="' + xs[t.i] + '" y1="' + mlrY1 + '" y2="' + (mlrY1 + 5) + '" stroke="' + axisLine + '"/>');
+      s.push('<text x="' + xs[t.i] + '" y="' + (mlrY1 + 20) + '" fill="' + axisText + '" font-size="' + fs + '" text-anchor="middle">' + esc(t.label) + "</text>");
+    });
+
+    var drag = state.drag, sel = state.sel;
+    var selRect = sel !== null && drag !== null && drag.kind === "chart" && drag.mode === "select" && drag.moved;
+    if (selRect) {
+      var selXa = Math.max(x0, xs[sel.a] - step / 2), selXb = Math.min(x1, xs[sel.b] + step / 2);
+      s.push('<rect x="' + selXa + '" y="' + (mlrY0 - 10) + '" width="' + Math.max(1, selXb - selXa) + '" height="' + (mlrY1 - mlrY0 + 10) + '" fill="' + blue + '" opacity="0.12"/>');
+      s.push('<rect x="' + selXa + '" y="' + (pxY0 - 10) + '" width="' + Math.max(1, selXb - selXa) + '" height="' + (pxY1 - pxY0 + 10) + '" fill="' + blue + '" opacity="0.12"/>');
+      s.push('<line x1="' + selXa + '" x2="' + selXa + '" y1="' + (mlrY0 - 10) + '" y2="' + pxY1 + '" stroke="' + blue + '" opacity="0.5"/>');
+      s.push('<line x1="' + selXb + '" x2="' + selXb + '" y1="' + (mlrY0 - 10) + '" y2="' + pxY1 + '" stroke="' + blue + '" opacity="0.5"/>');
+    }
+
+    var hover = state.hover;
+    var hv = hover !== null && drag === null ? view[hover] || null : null;
+    var hx = hover !== null ? xs[hover] || 0 : 0;
+    if (hv !== null) {
+      s.push('<line x1="' + hx + '" x2="' + hx + '" y1="' + (mlrY0 - 10) + '" y2="' + mlrY1 + '" stroke="' + tertiary + '" stroke-dasharray="3 3"/>');
+      s.push('<line x1="' + hx + '" x2="' + hx + '" y1="' + (pxY0 - 10) + '" y2="' + pxY1 + '" stroke="' + tertiary + '" stroke-dasharray="3 3"/>');
+      s.push('<circle cx="' + hx + '" cy="' + yMlr(hv.mlr) + '" r="3.5" fill="' + blue + '"/>');
+      if (hv.mlrMA10 !== null) s.push('<circle cx="' + hx + '" cy="' + yMlr(hv.mlrMA10) + '" r="3" fill="' + orange + '"/>');
+      s.push('<circle cx="' + hx + '" cy="' + yPx(hv.px[idx]) + '" r="3.5" fill="' + blue + '"/>');
+      var bx = Math.max(x0, Math.min(x1 - 92, hx - 46));
+      s.push('<rect x="' + bx + '" y="' + (pxY1 + 26) + '" width="92" height="18" rx="3" fill="#1f2328" opacity="0.85"/>');
+      s.push('<text x="' + (bx + 46) + '" y="' + (pxY1 + 39) + '" fill="#fff" font-size="11.5" text-anchor="middle">' + esc(shortDate(hv.date) + " " + hv.date.getUTCFullYear()) + "</text>");
+    }
+    s.push("</svg>");
+
+    if (hv !== null) {
+      var tipLeftPct = (hx / W) * 100;
+      var tipOnRight = tipLeftPct > 62;
+      var pos = tipOnRight ? "right:calc(" + (100 - tipLeftPct) + "% + 14px)" : "left:calc(" + tipLeftPct + "% + 14px)";
+      var row = function (label, value, color, strong) {
+        return '<div class="row"><span class="muted">' + (color ? '<span class="sw" style="background:' + color + '"></span>' : "") + esc(label) + '</span><span class="v' + (strong ? " strong" : "") + '">' + esc(value) + "</span></div>";
+      };
+      var t = '<div class="tip" style="' + pos + '"><div style="font-weight:600;margin-bottom:4px">' + esc(tipDate(hv.date)) + "</div>";
+      t += row("MLR Indicator", fmt(hv.mlr), blue);
+      t += row("MLR MA10", fmt(hv.mlrMA10), orange);
+      if (hv.mlrMA10 !== null) t += row("MLR − MA10", fmtSigned(hv.mlr - hv.mlrMA10) + (hv.mlr > hv.mlrMA10 ? " (över)" : hv.mlr < hv.mlrMA10 ? " (under)" : ""), null, true);
+      t += '<div style="height:4px"></div>';
+      t += row(name, fmt(hv.px[idx]), blue);
+      t += row(name + " MA10", fmt(hv.ma10[idx]), orange);
+      if (hv.ma10[idx] !== null) t += row(name + " − MA10", fmtSigned(hv.px[idx] - hv.ma10[idx]) + (hv.px[idx] > hv.ma10[idx] ? " (över)" : " (under)"), null, true);
+      t += row(name + " MA20", fmt(hv.ma20[idx]), gray);
+      t += row(name + " MA50", fmt(hv.ma50[idx]), yellow);
+      var sg2 = SIGNALS[idx].get(a0 + hover);
+      if (sg2) t += '<div style="margin-top:4px;font-weight:600">' + (sg2.min < 20 ? "▲ Köpsignal (MLR &lt; 20)" : "▲ Köpsignal (MA10 &lt; MA50, MLR &lt; 40)") + "</div>";
+      var both = hv.ma10[idx] !== null && hv.mlrMA10 !== null && hv.px[idx] > hv.ma10[idx] && hv.mlr > hv.mlrMA10;
+      t += '<div style="margin-top:4px" class="muted">' + (both ? "Båda över sin MA10" : "Inte båda över sin MA10") + "</div></div>";
+      s.push(t);
+    }
+    document.getElementById("chartbox").innerHTML = s.join("");
+    svgEl = document.getElementById("chart");
+    svgEl.__sigCount = sigCount;
+    bindChart();
+
+    document.getElementById("rangeLabel").textContent = "Visar " + shortDate(view[0].date) + " " + view[0].date.getUTCFullYear() + " – " + shortDate(view[n - 1].date) + " " + view[n - 1].date.getUTCFullYear() + " (" + n + " handelsdagar)";
+    var setOff = function (id, off) { document.getElementById(id).classList.toggle("off", off); };
+    setOff("zout", !zoomed);
+    setOff("pleft", !(zoomed && a0 > 0));
+    setOff("pright", !(zoomed && b0 < lastIdx()));
+    setOff("zreset", state.win === null);
+    renderNav(a0, b0, zoomed);
+  }
+
+  function renderNav(a0, b0, zoomed) {
+    var last = lastIdx();
+    var pn = DATA.length;
+    var miniX = function (k) { return x0 + ((x1 - x0) * k) / Math.max(1, pn - 1); };
+    var miniVals = DATA.map(function (r) { return r.mlr; });
+    var miniLo = Math.min.apply(null, [0].concat(miniVals)), miniHi = Math.max.apply(null, [80].concat(miniVals));
+    var yMini = function (v) { return 62 - ((v - miniLo) / (miniHi - miniLo)) * (62 - 14); };
+    var pctL = (a0 / Math.max(1, last)) * 100;
+    var pctR = (b0 / Math.max(1, last)) * 100;
+    var h = '<svg viewBox="0 0 ' + W + ' 72" aria-hidden="true">';
+    h += '<path d="' + pathOf(DATA.map(function (_, k) { return miniX(k); }), miniVals, yMini) + '" fill="none" stroke="' + blue + '" stroke-width="1.2" opacity="0.7"/>';
+    h += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMini(20) + '" y2="' + yMini(20) + '" stroke="#22c55e" opacity="0.5"/>';
+    h += '<text x="' + x0 + '" y="71" fill="' + axisText + '" font-size="11">' + esc(shortDate(DATA[0].date) + " " + DATA[0].date.getUTCFullYear()) + "</text>";
+    h += '<text x="' + x1 + '" y="71" fill="' + axisText + '" font-size="11" text-anchor="end">' + esc(shortDate(DATA[last].date) + " " + DATA[last].date.getUTCFullYear()) + "</text></svg>";
+    h += '<div class="track" id="track" style="left:' + (x0 / W) * 100 + "%;width:" + ((x1 - x0) / W) * 100 + '%">';
+    h += '<div class="shade" style="left:0;width:' + pctL + '%"></div>';
+    h += '<div class="shade" style="right:0;width:' + (100 - pctR) + '%"></div>';
+    h += '<div class="window" id="navwin" style="left:' + pctL + "%;width:" + Math.max(0.5, pctR - pctL) + "%;cursor:" + (zoomed ? "grab" : "default") + '">';
+    h += '<div class="handle" data-h="left" style="left:-5px"><i style="left:3px"></i></div>';
+    h += '<div class="handle" data-h="right" style="right:-5px"><i style="right:3px"></i></div>';
+    h += "</div></div>";
+    document.getElementById("nav").innerHTML = h;
+    trackEl = document.getElementById("track");
+    bindNav();
+  }
+
+  function renderLegend() {
+    var name = IDX_NAME[state.idx], idx = state.idx;
+    var line = function (color, text) { return '<div class="lg"><span class="k" style="background:' + color + '"></span><span>' + text + "</span></div>"; };
+    var tri = function (deep, text) { return '<div class="lg"><span class="tri' + (deep ? " deep" : "") + '"></span><span>' + text + "</span></div>"; };
+    var h = "<div><h3>Övre grafen (MLR-indikatorn)</h3>";
+    h += line(blue, "Blå linje = MLR-indikatorn (medelvärdet av 9 marknadsbreddsindikatorer, summan delat på 9)");
+    h += line(orange, "Orange linje = MLR:s egen MA10");
+    h += line("#22c55e", "Grön linje vid 20: köpzon / översålt läge (Fredrik vill helst börja köpa under 20)");
+    h += line("#15803d", "Mörkgrön linje vid 10: drömzon / extremt översålt (\"helst under 10\")");
+    h += tri(false, "Grön pil (▲) = köpsignal: första dagen både MLR och " + esc(name) + " stänger över sina MA10, efter en rekyl där indexets MA10 fallit under MA50 och MLR varit under 40. Pilen sitter på samma dag i båda graferna");
+    h += tri(true, "Mörkgrön pil med ring och \"&lt;20\" = köpsignal där MLR dessutom varit under 20 i rekylen");
+    h += "</div><div><h3>Undre grafen (Marknaden)</h3>";
+    h += line(blue, "Blå linje = stängningskurs (" + esc(name) + (idx === "COMPQ" ? ", standard" : "") + ")");
+    h += line(orange, "Orange linje = 10-dagars glidande medelvärde (MA10)");
+    h += line(gray, "Grå linje = 20-dagars glidande medelvärde (MA20)");
+    h += line(yellow, "Gul linje = 50-dagars glidande medelvärde (MA50)");
+    h += "</div>";
+    document.getElementById("legend").innerHTML = h;
+  }
+
+  function renderTable() {
+    var last = lastIdx(), L = DATA[last], P = DATA[last - 1];
+    document.getElementById("compCaption").textContent = "Stängning " + longDate(L.date) + ", förändring mot " + shortDate(P.date) + ". MLR är snittet av de 9, alltså summan delat på 9.";
+    var fams = [
+      { fam: "% över MA200", rows: [{ sym: "$SPXA200R", market: "S&P 500", k: 1 }, { sym: "$NAA200R", market: "Nasdaq", k: 0 }, { sym: "$NYA200R", market: "NYSE", k: 2 }] },
+      { fam: "Bullish Percent", rows: [{ sym: "$BPSPX", market: "S&P 500", k: 4 }, { sym: "$BPCOMPQ", market: "Nasdaq", k: 3 }, { sym: "$BPNYA", market: "NYSE", k: 5 }] },
+      { fam: "New High/Low", rows: [{ sym: "$SPXHILO", market: "S&P 500", k: 7 }, { sym: "$NAHILO", market: "Nasdaq", k: 6 }, { sym: "$NYHILO", market: "NYSE", k: 8 }] }
+    ];
+    var chg = function (c) { return '<td class="num ' + (c > 0 ? "pos" : c < 0 ? "neg" : "") + '">' + fmtSigned(c) + "</td>"; };
+    var h = '<table><thead><tr><th>Familj</th><th>Symbol</th><th>Marknad</th><th class="num">Stängning</th><th class="num">Förändring 1 dag</th></tr></thead><tbody>';
+    fams.forEach(function (f) {
+      f.rows.forEach(function (r, j) {
+        var c = L.comps[r.k], p = P.comps[r.k];
+        h += "<tr><td>" + (j === 0 ? f.fam : "") + "</td><td><code>" + esc(r.sym) + "</code></td><td>" + r.market + '</td><td class="num">' + fmt(c) + "</td>" + chg(c - p) + "</tr>";
+      });
+    });
+    h += '<tr class="total"><td>MLR</td><td>Snitt av 9</td><td></td><td class="num">' + fmt(L.mlr) + "</td>" + chg(L.mlr - P.mlr) + "</tr>";
+    h += "</tbody></table>";
+    document.getElementById("compTable").innerHTML = h;
+  }
+
+  function render() {
+    renderStrip();
+    renderChart();
+    renderLegend();
+    renderTable();
+  }
+
+  // ---------- interaction ----------
+  function bindChart() {
+    svgEl.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      var i = viewIndexAt(svgX(e.clientX));
+      state.hover = i;
+      var R = currentRange();
+      var pan = (R.a0 > 0 || R.b0 < lastIdx()) && e.shiftKey === true;
+      state.drag = { kind: "chart", mode: pan ? "pan" : "select", startClientX: e.clientX, startIdx: i, moved: false, a: R.a0, b: R.b0 };
+    });
+    svgEl.addEventListener("pointermove", function (e) {
+      if (state.drag !== null) return;
+      var vx = svgX(e.clientX);
+      var G = geometry();
+      var step = G.n > 1 ? (x1 - x0) / (G.n - 1) : 10;
+      if (vx < x0 - step || vx > x1 + step) { if (state.hover !== null) { state.hover = null; renderChart(); } return; }
+      var i = viewIndexAt(vx);
+      if (i !== state.hover) { state.hover = i; renderChart(); }
+    });
+    svgEl.addEventListener("pointerleave", function () { if (state.drag === null && state.hover !== null) { state.hover = null; renderChart(); } });
+    svgEl.addEventListener("dblclick", function () { resetZoom(); });
+    svgEl.addEventListener("wheel", function (ev) {
+      if (!(ev.shiftKey || ev.ctrlKey)) return;
+      ev.preventDefault();
+      var R = currentRange();
+      var G = geometry();
+      var vx = svgX(ev.clientX);
+      var i = Math.round(((vx - x0) / (x1 - x0)) * (G.n - 1));
+      var center = R.a0 + Math.max(0, Math.min(G.n - 1, i));
+      var dy = ev.deltaY !== 0 ? ev.deltaY : ev.deltaX;
+      var factor = dy > 0 ? 1.15 : 1 / 1.15;
+      var span = R.b0 - R.a0;
+      var ns = span * factor;
+      var frac = span > 0 ? (center - R.a0) / span : 0.5;
+      var na = center - frac * ns;
+      var x = Math.round(na), y = Math.round(na + ns);
+      if (y - x < MIN_SPAN) y = x + MIN_SPAN;
+      if (x < 0) { y += -x; x = 0; }
+      if (y > lastIdx()) { x -= y - lastIdx(); y = lastIdx(); }
+      x = Math.max(0, x);
+      state.win = { a: x, b: y };
+      renderChart();
+    }, { passive: false });
+  }
+
+  function startSlider(mode, e) {
+    e.stopPropagation();
+    var R = currentRange();
+    state.drag = { kind: "slider", mode: mode, startClientX: e.clientX, moved: false, a: R.a0, b: R.b0 };
+  }
+  function bindNav() {
+    trackEl.addEventListener("pointerdown", function (e) {
+      var rect = trackEl.getBoundingClientRect();
+      var f = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      var last = lastIdx();
+      var c = f * last;
+      var R = currentRange();
+      var w = R.b0 - R.a0;
+      var na = Math.round(c - w / 2);
+      na = Math.max(0, Math.min(last - w, na));
+      state.win = { a: na, b: na + w };
+      state.drag = { kind: "slider", mode: "move", startClientX: e.clientX, moved: false, a: na, b: na + w };
+      renderChart();
+    });
+    document.getElementById("navwin").addEventListener("pointerdown", function (e) { startSlider("move", e); });
+    Array.prototype.forEach.call(document.querySelectorAll(".handle"), function (hd) {
+      hd.addEventListener("pointerdown", function (e) { startSlider(hd.getAttribute("data-h"), e); });
+    });
+  }
+
+  window.addEventListener("pointermove", function (ev) {
+    var drag = state.drag;
+    if (drag === null) return;
+    var last = lastIdx();
+    if (drag.kind === "chart") {
+      var i = viewIndexAt(svgX(ev.clientX));
+      if (drag.mode === "select") {
+        if (!drag.moved && Math.abs(ev.clientX - drag.startClientX) < 4) return;
+        drag.moved = true;
+        state.sel = { a: Math.min(drag.startIdx, i), b: Math.max(drag.startIdx, i) };
+        renderChart();
+      } else {
+        var dx = ev.clientX - drag.startClientX;
+        if (!drag.moved && Math.abs(dx) < 4) return;
+        var pxPerIdx = svgEl ? ((x1 - x0) / Math.max(1, drag.b - drag.a)) * (svgEl.getBoundingClientRect().width / W) : 1;
+        var shift = Math.round(-dx / pxPerIdx);
+        var na = drag.a + shift, nb = drag.b + shift;
+        if (na < 0) { nb += -na; na = 0; }
+        if (nb > last) { na -= nb - last; nb = last; }
+        drag.moved = true;
+        state.win = { a: Math.max(0, na), b: Math.min(last, nb) };
+        renderChart();
+      }
+    } else {
+      if (!trackEl) return;
+      var rect = trackEl.getBoundingClientRect();
+      var perIdx = rect.width / Math.max(1, last);
+      var sh = Math.round((ev.clientX - drag.startClientX) / perIdx);
+      var w = drag.b - drag.a;
+      if (drag.mode === "move") {
+        var m = Math.max(0, Math.min(last - w, drag.a + sh));
+        state.win = { a: m, b: m + w };
+      } else if (drag.mode === "left") {
+        state.win = { a: Math.max(0, Math.min(drag.b - MIN_SPAN, drag.a + sh)), b: drag.b };
+      } else {
+        state.win = { a: drag.a, b: Math.min(last, Math.max(drag.a + MIN_SPAN, drag.b + sh)) };
+      }
+      renderChart();
+    }
+  });
+  function endDrag() {
+    var drag = state.drag;
+    if (drag === null) return;
+    if (drag.kind === "chart" && drag.mode === "select" && state.sel !== null && state.sel.b - state.sel.a >= 2) {
+      var base = currentRange().a0;
+      state.win = clampWin(base + state.sel.a, base + state.sel.b);
+    }
+    state.sel = null;
+    state.drag = null;
+    renderChart();
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
+  document.getElementById("controls").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-idx")) { state.idx = b.getAttribute("data-idx"); state.hover = null; render(); }
+    if (b.hasAttribute("data-tf")) { state.tf = b.getAttribute("data-tf"); state.win = null; state.hover = null; render(); }
+  });
+  document.getElementById("zin").addEventListener("click", function () {
+    var R = currentRange();
+    zoomBy(1 / 1.6, state.hover !== null ? R.a0 + state.hover : undefined);
+  });
+  document.getElementById("zout").addEventListener("click", function () { zoomBy(1.6); });
+  document.getElementById("pleft").addEventListener("click", function () { panBy(-Math.max(1, Math.round((currentRange().b0 - currentRange().a0) * 0.25))); });
+  document.getElementById("pright").addEventListener("click", function () { panBy(Math.max(1, Math.round((currentRange().b0 - currentRange().a0) * 0.25))); });
+  document.getElementById("zreset").addEventListener("click", resetZoom);
+  document.getElementById("printBtn").addEventListener("click", function () { window.print(); });
+
+  function fmtUpdated(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try {
+      var parts = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+      return "Senast uppdaterad: " + parts + " (svensk tid)";
+    } catch (e) {
+      return "Senast uppdaterad: " + iso;
+    }
+  }
+
+  fetch("data/mlr_dashboard_data.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (json) {
+      DATA = buildData(json);
+      if (DATA.length < 60) throw new Error("för lite data");
+      SIGNALS = { COMPQ: signalsFor("COMPQ"), SPY: signalsFor("SPY"), QQQ: signalsFor("QQQ") };
+      var L = DATA[lastIdx()];
+      document.getElementById("summary").textContent = "Senaste stängning: " + longDate(L.date) + ".";
+      document.getElementById("updated").textContent = fmtUpdated(json.generated_at);
+      document.getElementById("app").hidden = false;
+      render();
+      window.__mlrReady = true;
+      window.__mlrDebug = function () {
+        return {
+          latest: L.date.toISOString().slice(0, 10),
+          mlr: L.mlr, mlrMA10: L.mlrMA10,
+          signals: Object.keys(SIGNALS).reduce(function (o, k) {
+            o[k] = Array.from(SIGNALS[k].entries()).map(function (e) { return { date: DATA[e[0]].date.toISOString().slice(0, 10), min: e[1].min }; });
+            return o;
+          }, {})
+        };
+      };
+    })
+    .catch(function (err) {
+      var el = document.getElementById("error");
+      el.hidden = false;
+      el.textContent = "Kunde inte läsa data/mlr_dashboard_data.json (" + err.message + "). Öppna sidan via webbadressen, inte som en lokal fil.";
+      document.getElementById("summary").textContent = "";
+    });
+})();
+</script>
+</body>
+</html>
