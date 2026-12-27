@@ -21,7 +21,12 @@ Körning:
 Notiser (skickas varje vardagskväll, även när ingen signal löst ut):
   * ntfy-push om NTFY_TOPIC är satt.
   * E-post via Gmail om GMAIL_ADDRESS och GMAIL_APP_PASSWORD är satta
-    (mottagare ALERT_EMAIL_TO, annars GMAIL_ADDRESS).
+    (mottagare ALERT_EMAIL_TO, annars GMAIL_ADDRESS). Mejlet samlar både de
+    kortfristiga signalerna och MLR-indikatorn (senaste bekräftade stängning
+    från data/mlr_dashboard_data.json, med Fredriks köpsignal beräknad med
+    samma logik som index.html).
+
+  python scripts/update_short_term.py --preview   # skriv ut ämne, klartext och HTML utan att skicka
   Saknade hemligheter hoppas över utan fel.
 
 Schemakontroll: när GITHUB_EVENT_NAME=schedule körs skriptet bara om klockan i
@@ -365,6 +370,137 @@ def build_json(history, ndx_total, spx_total):
     }
 
 
+# ---------------------------------------------------------------- MLR-indikatorn
+MLR_PATH = os.path.join(ROOT, "data", "mlr_dashboard_data.json")
+SITE_MLR = "https://jelicatten.github.io/MLR-indicator/#mlr"
+SITE_SHORT = SITE
+
+
+def _num(v):
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f != f else f
+
+
+def mlr_signals(rows, idx="COMPQ"):
+    """Fredriks köpsignaler, exakt samma logik som signalsFor(idx) i index.html.
+
+    Laddat läge när indexets MA10 faller under MA50. Signal första dagen både
+    index och MLR stänger över sin MA10, om MLR varit under sin MA10 i rekylen
+    och MLR varit under 40. Medan MA10 ligger under MA50 efter en signal krävs
+    att MLR varit under sin MA10 minst 3 handelsdagar i rad.
+    Returnerar {radindex: lägsta MLR i rekylen}.
+    """
+    out = {}
+    armed, fired, prev = False, False, False
+    run, max_run, min_m = 0, 0, float("inf")
+    for i, r in enumerate(rows):
+        m10, m50, mm, mlr = r["ma10"], r["ma50"], r["mlr_ma10"], r["mlr"]
+        if m10 is None or mm is None:
+            continue
+        if m50 is not None:
+            if m10 < m50:
+                armed = True
+            else:
+                fired = False
+        if mlr is not None and mlr < mm:
+            run += 1
+            max_run = max(max_run, run)
+        else:
+            run = 0
+        if mlr is not None:
+            min_m = min(min_m, mlr)
+        px = r["px"]
+        both = px is not None and px > m10 and mlr is not None and mlr > mm
+        if both and not prev and armed and max_run >= (3 if fired else 1) and min_m < 40:
+            out[i] = min_m
+            fired = True
+        if both:
+            armed, max_run, min_m = False, 0, float("inf")
+        prev = both
+    return out
+
+
+def load_mlr(path=MLR_PATH, idx="COMPQ"):
+    """Läs senaste bekräftade MLR-stängning. Returnerar None om data saknas eller är trasig."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        rows = []
+        for r in data["rows"]:
+            rows.append({
+                "date": r["date"],
+                "mlr": _num(r.get("MLR")),
+                "mlr_ma10": _num(r.get("MLR_MA10")),
+                "px": _num(r.get(idx)),
+                "ma10": _num(r.get(f"{idx}_MA10")),
+                "ma50": _num(r.get(f"{idx}_MA50")),
+            })
+        if not rows:
+            return None
+    except Exception as e:
+        log(f"MLR: kunde inte läsa {path} ({type(e).__name__}: {e}) – mejlet skickas utan MLR-delen.")
+        return None
+    sigs = mlr_signals(rows, idx)
+    last = len(rows) - 1
+    L = rows[last]
+    prev_sigs = [i for i in sigs if i < last]
+    return {
+        "date": L["date"],
+        "mlr": L["mlr"],
+        "mlr_ma10": L["mlr_ma10"],
+        "compq": L["px"],
+        "compq_ma10": L["ma10"],
+        "compq_ma50": L["ma50"],
+        "buy": last in sigs,
+        "buy_min": sigs.get(last),
+        "last_signal_date": rows[prev_sigs[-1]]["date"] if prev_sigs else None,
+        "loaded": L["ma10"] is not None and L["ma50"] is not None and L["ma10"] < L["ma50"],
+        "mlr_above": L["mlr"] is not None and L["mlr_ma10"] is not None and L["mlr"] > L["mlr_ma10"],
+        "compq_above": L["px"] is not None and L["ma10"] is not None and L["px"] > L["ma10"],
+    }
+
+
+def mlr_zone(v):
+    if v is None:
+        return None
+    if v < 10:
+        return "drömzon (< 10)"
+    if v < 20:
+        return "köpzon (< 20)"
+    return None
+
+
+def mlr_status_text(m):
+    """Kort statustext för MLR när ingen köpsignal finns på senaste stängning."""
+    parts = ["Laddat läge: Nasdaq MA10 under MA50" if m["loaded"] else "Inte laddat läge: Nasdaq MA10 över MA50"]
+    if m["mlr_above"] and m["compq_above"]:
+        parts.append("både MLR och Nasdaq över sina MA10")
+    elif m["compq_above"]:
+        parts.append("Nasdaq över MA10, MLR under MA10")
+    elif m["mlr_above"]:
+        parts.append("MLR över MA10, Nasdaq under MA10")
+    else:
+        parts.append("både MLR och Nasdaq under sina MA10")
+    z = mlr_zone(m["mlr"])
+    if z:
+        parts.append("MLR i " + z)
+    if m["last_signal_date"]:
+        parts.append("senaste köpsignal " + sv_date(m["last_signal_date"]))
+    return " · ".join(parts)
+
+
+def mlr_buy_label(m):
+    s = "▲ Fredriks köpsignal"
+    if m["buy_min"] is not None and m["buy_min"] < 20:
+        s += " (MLR < 10 i rekylen)" if m["buy_min"] < 10 else " (MLR < 20 i rekylen)"
+    return s
+
+
 # ---------------------------------------------------------------- notiser
 def market_state_note(latest_date):
     now = dt.datetime.now(NY)
@@ -373,73 +509,209 @@ def market_state_note(latest_date):
     return "stängning"
 
 
-def compose(latest):
+def _esc(s):
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def compose(latest, mlr=None):
+    """Bygg ämne, ntfy-text och mejltext (klartext). mlr = resultat från load_mlr() eller None."""
     trig = latest["triggers"]
     names = [NAMES[k] for k in trig]
+    mlr_buy = bool(mlr and mlr["buy"])
     date_s = sv_date(latest["date"])
     state = market_state_note(latest["date"])
-    lines = [
-        f"{'Senaste kurs' if state == 'före stängning' else 'Stängning'} {sv_date(latest['date'], weekday=True)}"
-        + (" (före stängning, ca 15:35 ET)" if state == "före stängning" else ""),
-        "",
-    ]
+    st_vals = (f"SPY RSI(3) {sv_num(latest['spy_rsi3'], 0)} · "
+               f"NDFD {sv_num(latest['ndfd'], 0)}% · S5FD {sv_num(latest['s5fd'], 0)}%")
+    mlr_val = f"MLR {sv_num(mlr['mlr'])}" if mlr else "MLR –"
+    pre = " (före stängning, ca 15:35 ET)" if state == "före stängning" else ""
+    head = (f"{'Senaste kurs' if state == 'före stängning' else 'Stängning'} "
+            f"{sv_date(latest['date'], weekday=True)}{pre}")
+
     def mark(k):
-        return "⚠ SIGNAL" if k in trig else "ingen signal"
-    lines.append(f"SPY RSI(3): {sv_num(latest['spy_rsi3'])}  (signal < 20) – {mark('spy_rsi3')}")
-    lines.append(f"NDFD (Nasdaq 100 > 5SMA): {sv_num(latest['ndfd'])} %  (signal < 15 %) – {mark('ndfd')}")
-    lines.append(f"S5FD (S&P 500 > 5SMA): {sv_num(latest['s5fd'])} %  (signal < 20 %) – {mark('s5fd')}")
+        return "SIGNAL" if k in trig else "ingen signal"
+
+    # ---- ntfy (kompakt, som tidigare + en MLR-rad)
+    lines = [head, ""]
+    lines.append(f"SPY RSI(3): {sv_num(latest['spy_rsi3'])}  (signal < 20) – " + ("⚠ SIGNAL" if "spy_rsi3" in trig else "ingen signal"))
+    lines.append(f"NDFD (Nasdaq 100 > 5SMA): {sv_num(latest['ndfd'])} %  (signal < 15 %) – " + ("⚠ SIGNAL" if "ndfd" in trig else "ingen signal"))
+    lines.append(f"S5FD (S&P 500 > 5SMA): {sv_num(latest['s5fd'])} %  (signal < 20 %) – " + ("⚠ SIGNAL" if "s5fd" in trig else "ingen signal"))
     lines.append(f"SPY: {sv_num(latest['spy_close'], 2)} USD")
     lines.append("")
-    if trig:
-        lines.append("Köpsignal: " + ", ".join(names) + " under sin gräns.")
-    else:
-        lines.append("Ingen av de tre signalerna är utlöst.")
+    lines.append(("Köpsignal: " + ", ".join(names) + " under sin gräns.") if trig
+                 else "Ingen av de tre signalerna är utlöst.")
+    if mlr:
+        if mlr_buy:
+            lines.append(f"MLR: {sv_num(mlr['mlr'])} – ▲ MLR-köpsignal {sv_short(mlr['date'])}")
+        else:
+            lines.append(f"MLR: {sv_num(mlr['mlr'])} ({sv_short(mlr['date'])}, ingen köpsignal)")
     lines.append(SITE)
     body = "\n".join(lines)
+
+    # ---- ämnesrad
+    if trig or mlr_buy:
+        if mlr_buy and not trig:
+            subject = f"🚨 SIGNAL: MLR-köpsignal ({sv_short(mlr['date'])}) · {st_vals}"
+        elif trig and not mlr_buy:
+            subject = "🚨 KÖPSIGNAL: " + " / ".join(names) + f" ({sv_short(latest['date'])}) · {mlr_val}"
+        else:
+            subject = ("🚨 SIGNAL: MLR-köpsignal + " + " / ".join(names) + f" ({sv_short(latest['date'])}) · "
+                       + " · ".join(f"{NAMES[k]} {sv_num(latest[k], 0)}{'%' if k != 'spy_rsi3' else ''}"
+                                   for k in ("spy_rsi3", "ndfd", "s5fd") if k not in trig))
+            if mlr["date"] != latest["date"]:
+                subject += f" · MLR {sv_short(mlr['date'])}"
+    else:
+        subject = f"Kvällsstatus ({sv_short(latest['date'])}): {mlr_val} · {st_vals}"
+
+    # ---- ntfy-rubrik (som tidigare för kortfristiga; MLR-köpsignal läggs till)
     if trig:
-        title = "KÖPSIGNAL: " + " / ".join(names)
-        subject = "🚨 KÖPSIGNAL: " + " / ".join(names) + f" ({sv_short(latest['date'])})"
+        title = "KÖPSIGNAL: " + " / ".join(names) + (" + MLR-köpsignal" if mlr_buy else "")
+    elif mlr_buy:
+        title = f"MLR-KÖPSIGNAL ({sv_short(mlr['date'])})"
     else:
         title = f"Kvällsstatus: Ingen signal ({latest['date']})"
-        subject = (f"Kvällsstatus ({sv_short(latest['date'])}): SPY RSI(3) {sv_num(latest['spy_rsi3'], 0)} · "
-                   f"NDFD {sv_num(latest['ndfd'], 0)}% · S5FD {sv_num(latest['s5fd'], 0)}%")
-    return {"triggered": bool(trig), "title": title, "subject": subject, "body": body, "date_s": date_s, "state": state}
+
+    # ---- mejl, klartext
+    e = ["KVÄLLSRAPPORT – MLR-INDIKATORN OCH KORTFRISTIGA SIGNALER", ""]
+    e.append("KORTFRISTIGA SIGNALER (kvällens siffror)")
+    e.append(head)
+    e.append(f"- SPY RSI(3): {sv_num(latest['spy_rsi3'])}  (signal < 20) – {mark('spy_rsi3')}"
+             f"  · SPY-stängning {sv_num(latest['spy_close'], 2)} USD")
+    e.append(f"- NDFD (Nasdaq 100 > 5SMA): {sv_num(latest['ndfd'])} %  (signal < 15 %) – {mark('ndfd')}")
+    e.append(f"- S5FD (S&P 500 > 5SMA): {sv_num(latest['s5fd'])} %  (signal < 20 %) – {mark('s5fd')}")
+    e.append(("Köpsignal: " + ", ".join(names) + " under sin gräns.") if trig
+             else "Ingen av de tre kortfristiga signalerna är utlöst.")
+    e.append("")
+    e.append("MLR-INDIKATORN (senaste bekräftade stängning från StockCharts)")
+    if mlr:
+        e.append(f"Senaste MLR-stängning: {sv_date(mlr['date'], weekday=True)}")
+        if mlr_buy:
+            extra = f" Lägsta MLR i rekylen: {sv_num(mlr['buy_min'])}." if mlr["buy_min"] is not None else ""
+            e.append(f">>> {mlr_buy_label(mlr).upper()} TRIGGADE {sv_date(mlr['date']).upper()} <<<{extra}")
+        else:
+            e.append("Ingen MLR-köpsignal på senaste stängning. Status: " + mlr_status_text(mlr) + ".")
+        e.append(f"- MLR: {sv_num(mlr['mlr'])}  · MLR MA10: {sv_num(mlr['mlr_ma10'])}"
+                 f"  (MLR {'över' if mlr['mlr_above'] else 'under'} sin MA10)")
+        z = mlr_zone(mlr["mlr"])
+        e.append(f"- MLR-zon: {z if z else 'över 20 (varken köpzon < 20 eller drömzon < 10)'}")
+        e.append(f"- Nasdaq ($COMPQ): {sv_num(mlr['compq'], 2)}  · MA10: {sv_num(mlr['compq_ma10'], 2)}"
+                 f"  · MA50: {sv_num(mlr['compq_ma50'], 2)}")
+        e.append(f"  Nasdaq {'över' if mlr['compq_above'] else 'under'} MA10 · Nasdaq MA10 "
+                 f"{'under' if mlr['loaded'] else 'över'} MA50 ({'laddat läge' if mlr['loaded'] else 'inte laddat läge'})")
+        if mlr["date"] != latest["date"]:
+            e.append("Obs: StockCharts uppdaterar MLR efter börsstängning, så MLR-delen visar senaste bekräftade stängning.")
+    else:
+        e.append("MLR-data kunde inte läsas just nu (data/mlr_dashboard_data.json saknas eller är ofullständig).")
+    e.append("")
+    e.append(f"MLR-indikatorn: {SITE_MLR}")
+    e.append(f"Kortfristiga signaler: {SITE_SHORT}")
+    email_body = "\n".join(e)
+
+    return {"triggered": bool(trig) or mlr_buy, "short_triggered": bool(trig), "mlr_buy": mlr_buy,
+            "title": title, "subject": subject, "body": body, "email_body": email_body,
+            "date_s": date_s, "state": state, "mlr": mlr}
 
 
 def html_email(latest, msg):
     trig = latest["triggers"]
+    mlr = msg.get("mlr")
+    mlr_buy = bool(mlr and mlr["buy"])
+    td = "padding:9px 10px;border-bottom:1px solid #e5e7eb;vertical-align:middle"
+    pill_on = ('<span style="display:inline-block;background:#16a34a;color:#fff;border-radius:999px;'
+               'padding:2px 10px;font-weight:600;font-size:12px;white-space:nowrap">▲ SIGNAL</span>')
+    pill_off = ('<span style="display:inline-block;background:#eef1f5;color:#475569;border-radius:999px;'
+                'padding:2px 10px;font-size:12px;white-space:nowrap">Ingen signal</span>')
+
     def row(k, label, rule, unit, extra=""):
         on = k in trig
-        pill = ("<span style=\"background:#16a34a;color:#fff;border-radius:999px;padding:2px 10px;font-weight:600\">SIGNAL</span>"
-                if on else
-                "<span style=\"background:#eef1f5;color:#475569;border-radius:999px;padding:2px 10px\">Ingen signal</span>")
-        val = sv_num(latest[k]) + unit
-        bg = "background:#e8f6ec;" if on else ""
-        return (f"<tr style=\"{bg}\"><td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb\"><b>{label}</b>"
-                f"<div style=\"color:#6b7280;font-size:12px\">{extra}</div></td>"
-                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb;text-align:right;font-size:18px\"><b>{val}</b></td>"
-                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb;color:#6b7280\">{rule}</td>"
-                f"<td style=\"padding:8px 10px;border-bottom:1px solid #e5e7eb\">{pill}</td></tr>")
+        bg = "background:#f3fbf5;" if on else ""
+        return (f'<tr style="{bg}"><td style="{td}"><b>{label}</b>'
+                f'<div style="color:#6b7280;font-size:12px">{extra}</div></td>'
+                f'<td style="{td};text-align:right;font-size:18px;white-space:nowrap"><b>{sv_num(latest[k])}{unit}</b></td>'
+                f'<td style="{td};color:#6b7280;white-space:nowrap">{rule}</td>'
+                f'<td style="{td}">{pill_on if on else pill_off}</td></tr>')
+
     if trig:
-        banner = ("<div style=\"background:#16a34a;color:#fff;padding:12px 14px;border-radius:8px;font-size:17px\"><b>Köpsignal:</b> "
-                  + ", ".join(NAMES[k] for k in trig) + " under sin gräns.</div>")
+        st_banner = ('<div style="background:#e8f6ec;border:1px solid #86d9a0;color:#14532d;padding:12px 14px;'
+                     'border-radius:10px;font-size:16px"><b>▲ Köpsignal:</b> '
+                     + ", ".join(NAMES[k] for k in trig) + " under sin gräns.</div>")
     else:
-        banner = ("<div style=\"background:#f1f5f9;color:#334155;padding:12px 14px;border-radius:8px\">"
-                  "Ingen av de tre kortfristiga signalerna är utlöst i kväll.</div>")
+        st_banner = ('<div style="background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;padding:12px 14px;'
+                     'border-radius:10px">Ingen av de tre kortfristiga signalerna är utlöst i kväll.</div>')
     when = "före stängning" if msg["state"] == "före stängning" else "stängning"
-    return f"""<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2328;max-width:640px">
-<h2 style="margin:0 0 4px">Kortfristiga signaler</h2>
-<p style="margin:0 0 14px;color:#6b7280">{sv_date(latest['date'], weekday=True).capitalize()} · {when} · SPY {sv_num(latest['spy_close'], 2)} USD</p>
-{banner}
-<table style="border-collapse:collapse;width:100%;margin-top:14px">
-<tr style="color:#6b7280;font-size:12px"><th align="left" style="padding:6px 10px">Signal</th><th align="right" style="padding:6px 10px">Värde</th><th align="left" style="padding:6px 10px">Regel</th><th align="left" style="padding:6px 10px">Status</th></tr>
-{row('spy_rsi3', 'SPY RSI(3)', '&lt; 20', '')}
-{row('ndfd', 'NDFD', '&lt; 15 %', ' %', 'Andel Nasdaq 100-aktier över 5-dagars SMA')}
-{row('s5fd', 'S5FD', '&lt; 20 %', ' %', 'Andel S&amp;P 500-aktier över 5-dagars SMA (Alex Prime TQQQ)')}
+
+    if mlr:
+        if mlr_buy:
+            deep = mlr["buy_min"] is not None and mlr["buy_min"] < 20
+            col = "#14532d" if deep else "#16a34a"
+            extra = (f'<div style="font-weight:400;font-size:13px;margin-top:3px">Lägsta MLR i rekylen: {sv_num(mlr["buy_min"])}</div>'
+                     if mlr["buy_min"] is not None else "")
+            mlr_banner = (f'<div style="background:{col};color:#fff;padding:14px 16px;border-radius:10px;font-size:18px">'
+                          f'<b>{_esc(mlr_buy_label(mlr))} triggade {_esc(sv_date(mlr["date"]))}</b>{extra}</div>')
+        else:
+            mlr_banner = ('<div style="background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;padding:12px 14px;'
+                          'border-radius:10px"><b>Ingen MLR-köpsignal på senaste stängning.</b>'
+                          f'<div style="font-size:13px;margin-top:3px">{_esc(mlr_status_text(mlr))}</div></div>')
+        z = mlr_zone(mlr["mlr"])
+        zone_txt = z.replace("<", "&lt;") if z else "över 20 – varken köpzon (&lt; 20) eller drömzon (&lt; 10)"
+        mv = mlr["mlr"]
+        zone_short = "–" if mv is None else "&lt; 10" if mv < 10 else "&lt; 20" if mv < 20 else "&gt; 20"
+        kv = "padding:7px 10px;border-bottom:1px solid #e5e7eb"
+        mlr_rows = (
+            f'<tr><td style="{kv};color:#6b7280">MLR</td><td style="{kv};text-align:right;font-size:18px"><b>{sv_num(mv)}</b></td>'
+            f'<td style="{kv};color:#6b7280">MA10 {sv_num(mlr["mlr_ma10"])} · MLR {"över" if mlr["mlr_above"] else "under"} sin MA10</td></tr>'
+            f'<tr><td style="{kv};color:#6b7280">MLR-zon</td><td style="{kv};text-align:right">{zone_short}</td>'
+            f'<td style="{kv};color:#6b7280">{zone_txt}</td></tr>'
+            f'<tr><td style="{kv};color:#6b7280">Nasdaq ($COMPQ)</td><td style="{kv};text-align:right;font-size:18px"><b>{sv_num(mlr["compq"], 2)}</b></td>'
+            f'<td style="{kv};color:#6b7280">{"över" if mlr["compq_above"] else "under"} MA10</td></tr>'
+            f'<tr><td style="{kv};color:#6b7280">Nasdaq MA10</td><td style="{kv};text-align:right">{sv_num(mlr["compq_ma10"], 2)}</td>'
+            f'<td style="{kv};color:#6b7280">MA10 {"under" if mlr["loaded"] else "över"} MA50 · {"laddat läge" if mlr["loaded"] else "inte laddat läge"}</td></tr>'
+            f'<tr><td style="{kv};color:#6b7280">Nasdaq MA50</td><td style="{kv};text-align:right">{sv_num(mlr["compq_ma50"], 2)}</td><td style="{kv}"></td></tr>'
+        )
+        note = ""
+        if mlr["date"] != latest["date"]:
+            note = ('<p style="margin:8px 0 0;color:#6b7280;font-size:12px">StockCharts uppdaterar MLR efter börsstängning, '
+                    'så MLR-delen visar senaste bekräftade stängning.</p>')
+        mlr_html = f'''<h3 style="margin:26px 0 4px;font-size:18px">MLR-indikatorn</h3>
+<p style="margin:0 0 12px;color:#6b7280">Senaste bekräftade stängning från StockCharts: {_esc(sv_date(mlr["date"], weekday=True))}</p>
+{mlr_banner}
+<table style="border-collapse:collapse;width:100%;margin-top:12px;font-size:14px">
+{mlr_rows}
 </table>
-<p style="margin-top:16px"><a href="{SITE}" style="color:#1f5fbf">Öppna Kortfristiga signaler på MLR-indikatorn</a><br>
-<span style="color:#6b7280;font-size:12px">{SITE}</span></p>
-</div>"""
+{note}'''
+    else:
+        mlr_html = '''<h3 style="margin:26px 0 4px;font-size:18px">MLR-indikatorn</h3>
+<div style="background:#fdf3e3;color:#9a5b06;padding:12px 14px;border-radius:10px">MLR-data kunde inte läsas just nu.</div>'''
+
+    btn = ("display:inline-block;padding:8px 14px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;"
+           "border:1px solid #d1d5db;margin:4px 6px 4px 0")
+    return f'''<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f6f7f9">
+<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2328;max-width:640px;margin:0 auto;padding:16px 10px">
+<div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:20px 18px">
+<h2 style="margin:0 0 4px;font-size:21px">Kvällsrapport</h2>
+<p style="margin:0 0 18px;color:#6b7280">MLR-indikatorn och kortfristiga signaler</p>
+
+<h3 style="margin:0 0 4px;font-size:18px">Kortfristiga signaler</h3>
+<p style="margin:0 0 12px;color:#6b7280">Kvällens siffror · {_esc(sv_date(latest["date"], weekday=True))} · {when} · SPY {sv_num(latest["spy_close"], 2)} USD</p>
+{st_banner}
+<table style="border-collapse:collapse;width:100%;margin-top:12px;font-size:14px">
+<tr style="color:#6b7280;font-size:12px;background:#fafafa"><th align="left" style="padding:6px 10px">Signal</th><th align="right" style="padding:6px 10px">Värde</th><th align="left" style="padding:6px 10px">Regel</th><th align="left" style="padding:6px 10px">Status</th></tr>
+{row("spy_rsi3", "SPY RSI(3)", "&lt; 20", "", "Wilders RSI(3) på SPY · SPY " + sv_num(latest["spy_close"], 2) + " USD")}
+{row("ndfd", "NDFD", "&lt; 15 %", " %", "Andel Nasdaq 100-aktier över 5-dagars SMA")}
+{row("s5fd", "S5FD", "&lt; 20 %", " %", "Andel S&amp;P 500-aktier över 5-dagars SMA")}
+</table>
+
+{mlr_html}
+
+<div style="margin-top:22px;border-top:1px solid #e5e7eb;padding-top:14px">
+<a href="{SITE_MLR}" style="{btn};background:#1f5fbf;color:#fff;border-color:#1f5fbf">MLR-indikatorn</a>
+<a href="{SITE_SHORT}" style="{btn};background:#fff;color:#1f5fbf">Kortfristiga signaler</a>
+<div style="color:#6b7280;font-size:12px;margin-top:6px">{SITE_MLR}<br>{SITE_SHORT}</div>
+</div>
+</div>
+</div>
+</body></html>'''
 
 
 def send_ntfy(latest, msg):
@@ -452,7 +724,7 @@ def send_ntfy(latest, msg):
         "Title": msg["title"].encode("utf-8"),
         "Priority": "urgent" if msg["triggered"] else "default",
         "Tags": "rotating_light,chart_with_downwards_trend" if msg["triggered"] else "bar_chart",
-        "Click": SITE,
+        "Click": SITE_MLR if msg.get("mlr_buy") and not msg.get("short_triggered") else SITE,
     }
     try:
         r = requests.post(f"https://ntfy.sh/{topic}", data=msg["body"].encode("utf-8"), headers=headers, timeout=20)
@@ -475,7 +747,7 @@ def send_email(latest, msg):
     m["Subject"] = msg["subject"]
     m["From"] = formataddr(("MLR-indikatorn", addr))
     m["To"] = to
-    m.set_content(msg["body"])
+    m.set_content(msg.get("email_body") or msg["body"])
     m.add_alternative(html_email(latest, msg), subtype="html")
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
@@ -504,7 +776,24 @@ def main():
     ap.add_argument("--seed", action="store_true", help="bygg om hela historiken")
     ap.add_argument("--no-notify", action="store_true", help="skicka inga notiser")
     ap.add_argument("--out", default=DATA_PATH)
+    ap.add_argument("--preview", action="store_true",
+                    help="visa mejlet för sparad data (ämne, klartext, HTML) utan att hämta eller skicka något")
+    ap.add_argument("--preview-html", default=None, help="sökväg dit --preview skriver HTML-versionen")
     args = ap.parse_args()
+
+    if args.preview:
+        with open(args.out, encoding="utf-8") as f:
+            L = json.load(f)["latest"]
+        msg = compose(L, load_mlr())
+        print("ÄMNE: " + msg["subject"])
+        print("NTFY-RUBRIK: " + msg["title"])
+        print("--- NTFY ---\n" + msg["body"])
+        print("--- MEJL, KLARTEXT ---\n" + msg["email_body"])
+        if args.preview_html:
+            with open(args.preview_html, "w", encoding="utf-8") as f:
+                f.write(html_email(L, msg))
+            print("--- HTML skriven till " + args.preview_html)
+        return 0
 
     if not schedule_guard():
         return 0
@@ -550,7 +839,11 @@ def main():
     if args.no_notify:
         log("Notiser avstängda (--no-notify).")
         return 0
-    msg = compose(L)
+    mlr = load_mlr()
+    if mlr:
+        log(f"MLR senaste stängning {mlr['date']}: MLR {mlr['mlr']} · MA10 {mlr['mlr_ma10']} · "
+            f"köpsignal: {'JA' if mlr['buy'] else 'nej'}")
+    msg = compose(L, mlr)
     log("Ämne: " + msg["subject"])
     send_ntfy(L, msg)
     send_email(L, msg)
