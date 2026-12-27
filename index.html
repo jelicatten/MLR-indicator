@@ -189,6 +189,35 @@
     .kpis { grid-template-columns: repeat(3, 1fr); }
     #stChartbox svg.chart { height: auto !important; }
   }
+
+  /* SPY-fliken: bakgrundsinfo */
+  .spy-bg-divider { height: 8px; width: 100%; background: #1d4ed8; border: 0; border-radius: 999px; margin: 56px 0 32px; }
+  .spy-bg { margin-top: 0; }
+  .spy-bg .eyebrow { display: inline-block; margin: 0 0 6px; color: #1d4ed8; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .spy-bg .bg-title { font-size: 24px; margin: 0 0 4px; font-weight: 700; letter-spacing: -0.01em; color: #1e3a8a; }
+  .spy-bg .bg-sub { margin: 0 0 6px; color: var(--muted); font-style: italic; }
+  .spy-bg h3 { font-size: 18px; margin: 30px 0 8px; font-weight: 650; color: var(--blue); }
+  .spy-bg h4 { font-size: 15.5px; margin: 22px 0 6px; font-weight: 650; color: var(--blue); }
+  .spy-bg h5 { font-size: 14.5px; margin: 18px 0 4px; font-weight: 700; }
+  .spy-bg p { margin: 0 0 10px; }
+  .spy-bg .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin: 10px 0 12px; border: 1px solid var(--border); border-radius: 8px; }
+  .spy-bg table { min-width: 620px; }
+  .spy-bg th { background: #1f5fbf; color: #fff; font-weight: 650; font-size: 13px; white-space: nowrap; }
+  .spy-bg td { vertical-align: middle; }
+  .spy-bg td.num, .spy-bg th.num { white-space: nowrap; }
+  .spy-bg td.grp { background: #f8fafc; border-right: 1px solid var(--border); }
+  .spy-bg tbody tr:nth-child(even) td:not(.grp) { background: #fbfcfd; }
+  .spy-bg tr.chosen td { font-weight: 700; background: #eef3fb !important; }
+  .spy-bg .fn { color: var(--muted); font-size: 12.5px; }
+  .spy-bg ol, .spy-bg ul { margin: 2px 0 12px; padding-left: 22px; }
+  .spy-bg li { padding: 2px 0; }
+  .spy-bg .routine { border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 12px 18px 4px; margin-top: 10px; }
+  .spy-bg .routine h5 { margin-top: 2px; }
+  @media (max-width: 760px) {
+    .spy-bg-divider { height: 7px; margin: 40px 0 24px; }
+    .spy-bg .bg-title { font-size: 21px; }
+    .spy-bg .routine { padding: 10px 14px 2px; }
+  }
 </style>
 </head>
 <body>
@@ -331,6 +360,104 @@
         <p style="margin:0 0 8px 0;"><b>SÄLJ (röd Sell-ruta):</b> Veckostängning under 50-veckors SMA <b>OCH</b> mer än 10 % under de senaste 50 veckornas högsta stängning <em>(ligger 50-veckors SMA ovanför −10 %-nivån räcker stängning under 50-veckors SMA)</em>.</p>
         <p style="margin:0;"><b>Hur du skapar 1,50× utan kreditlån:</b> Köp 50 % i en 1× S&amp;P 500 UCITS ETF (t.ex. SXR8 / CSPX) och 50 % i DBPG (2×). Det ger 1,50× exponering medan signalen är inne; vid säljsignal säljs båda till kontanter. Handel läggs måndag morgon vid Xetra-öppning (kl. 09:00) efter bekräftad fredagssignal.</p>
       </div>
+    </section>
+        <hr class="spy-bg-divider" aria-hidden="true">
+    <section class="spy-bg" id="spy-bakgrund" aria-labelledby="spy-bg-title">
+      <p class="eyebrow">Bakgrundsinfo</p>
+      <h2 class="bg-title" id="spy-bg-title">Angelicas SPY-strategi</h2>
+      <p class="bg-sub">Handelsinstruktion för två trendföljande S&amp;P 500-strategier: 1) TFM 10 % (1,50×) och 2) DBPG 2× med SMA 200 / SMA 220</p>
+
+      <h3>Översikt</h3>
+      <p>Båda strategierna läser signaler direkt på SPY (S&amp;P 500, totalavkastning/justerad stängning) och kliver ut i kontanter i djupa börsfall, men på olika tidshorisonter: TFM 10 % (1,50×) arbetar långsamt på veckostaplar (~1,5 affärer/år) med låg maxnedgång, medan DBPG (2×) på SMA 200/220 arbetar på dagsstaplar (~3 affärer/år) för högre fart.</p>
+
+      <h3>1. Sammanställning av historiska resultat</h3>
+
+      <h4>Del A — TFM 10 % System på SPY (1993-01-29 – 2026-12-14, veckostaplar, utan kostnader)</h4>
+      <p>Enligt TradingView-indikatorn ”Trend Following Moron TFM 10% System” av starshiptrade.<br><a href="https://www.tradingview.com/v/L4daR2rg/">https://www.tradingview.com/v/L4daR2rg/</a></p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Strategi</th><th class="num">CAGR</th><th class="num">Max DD</th><th class="num">Slutvärde ($100k)</th><th class="num">Affärer</th></tr></thead>
+          <tbody>
+            <tr><td>SPY Köp &amp; behåll (1,00×)</td><td class="num">10,45 %</td><td class="num">−54,6 %</td><td class="num">$2,90M</td><td class="num">—</td></tr>
+            <tr><td>TFM 1,00×</td><td class="num">7,95 %</td><td class="num">−20,6 %</td><td class="num">$1,34M</td><td class="num">48</td></tr>
+            <tr><td>TFM 1,25×</td><td class="num">9,80 %</td><td class="num">−25,3 %</td><td class="num">$2,37M</td><td class="num">48</td></tr>
+            <tr class="chosen"><td>TFM 1,50× (din valda variant)</td><td class="num">11,57 %</td><td class="num">−30,1 %</td><td class="num">$4,09M</td><td class="num">48</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h4>Tillägg — Landry vs TV-version (med och utan DBPG)</h4>
+      <p>Jämförelse mellan Dave Landrys originalregler och TradingView-versionens justerade säljlogik. Lång historik = syntetisk 2× på SPY. Kort period = faktisk DBPG.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Period / Produkt</th><th>Version</th><th class="num">CAGR</th><th class="num">MaxDD</th><th class="num">Tid i markn.</th><th class="num">Slutvärde</th></tr></thead>
+          <tbody>
+            <tr><td class="grp" rowspan="3">Lång historik (syntetisk 2×)<br>1994–2026</td><td>Landry</td><td class="num"><b>18,0 %</b></td><td class="num">–42,5 %</td><td class="num">78 %</td><td class="num">238×</td></tr>
+            <tr><td>TV-version</td><td class="num">16,1 %</td><td class="num">–49,9 %</td><td class="num">72 %</td><td class="num">139×</td></tr>
+            <tr><td>B&amp;H SPY</td><td class="num">10,6 %</td><td class="num">–54,6 %</td><td class="num">100 %</td><td class="num">27,9×</td></tr>
+            <tr><td class="grp" rowspan="4">Faktisk DBPG<br>2011–2026</td><td>Landry</td><td class="num">24,0 %</td><td class="num">–37,2 %</td><td class="num">85 %</td><td class="num">30,4×</td></tr>
+            <tr><td>TV-version</td><td class="num"><b>26,2 %</b></td><td class="num">–37,2 %</td><td class="num">80 %</td><td class="num">39,8×</td></tr>
+            <tr><td>B&amp;H DBPG</td><td class="num">22,7 %</td><td class="num">–53,0 %</td><td class="num">100 %</td><td class="num">25,5×</td></tr>
+            <tr><td>B&amp;H SPY</td><td class="num">13,7 %</td><td class="num">–31,8 %</td><td class="num">100 %</td><td class="num">7,6×</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>På lång historik är Landry starkast. På DBPG-perioden är TV-versionen starkast. Båda slår ren buy-and-hold av DBPG i drawdown.</p>
+
+      <h5>TFM + DBPG (2×) — kortare period (DBPG:s livstid, ca 2010–2026)</h5>
+      <p>TFM + DBPG (2×): 24,0 % CAGR / −37,2 % Max DD (tid i marknaden ~85 %)<br>Buy &amp; Hold DBPG: 22,7 % / −53,0 %<br>Buy &amp; Hold SPY: 14,5 % / −28,6 %</p>
+
+      <h4>Del B — DBPG (2×) &amp; 2× LRS med SMA 200 / SMA 220 (handel nästa dag)</h4>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Strategi &amp; period</th><th class="num">CAGR</th><th class="num">Max DD</th><th class="num">Kontrollräkning</th></tr></thead>
+          <tbody>
+            <tr><td>DBPG (2×), signal SPY SMA 200 (mars 2010 – nov 2026)</td><td class="num">24,9 %</td><td class="num">−38,2 %</td><td class="num">23,7 % / −38,6 %</td></tr>
+            <tr><td>DBPG (2×), signal SPY SMA 220 (mars 2010 – nov 2026)</td><td class="num">24,9 %</td><td class="num">−37,2 %</td><td class="num">Ej separat körd*</td></tr>
+            <tr><td>DBPG Köp &amp; behåll (mars 2010 – nov 2026)</td><td class="num">21,6 %</td><td class="num">−59,3 %</td><td class="num">—</td></tr>
+            <tr><td>2× LRS, signal SPY SMA 200, nästa dag (1993 – nov 2026)</td><td class="num">15,3 %</td><td class="num">−48,7 %</td><td class="num">15,3 % / −48,8 %</td></tr>
+            <tr><td>2× LRS, signal SPY SMA 220, nästa dag (1993 – nov 2026)</td><td class="num">15,6 %</td><td class="num">−39,6 %</td><td class="num">15,6 % / −39,7 %</td></tr>
+            <tr><td>SPY Köp &amp; behåll 1× (1993 – nov 2026)</td><td class="num">10,7 %</td><td class="num">−55,2 %</td><td class="num">10,7 % / −55,2 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fn">* Kontrollen i underlaget bekräftade 2× LRS SMA 220 över 1993–2026 exakt. För DBPG 2010–2026 gav kontrollen med riktiga kurser 23,7 % / −38,6 % på SMA 200.</p>
+
+      <h3>2. Snabb checklista — din veckovisa &amp; dagliga rutin</h3>
+      <div class="routine">
+        <h5>Varje börsdag (för DBPG 2×)</h5>
+        <ol>
+          <li>Kolla SPY efter 22:00 (eller före 09:00 morgonen efter) mot SMA 200 (och/eller SMA 220).</li>
+          <li>Stängning över SMA → äg DBPG (köp vid 09:00 om du är ute).</li>
+          <li>Stängning under SMA → sälj DBPG vid 09:00 och ligg i kontanter.</li>
+          <li>Annars: gör ingenting.</li>
+        </ol>
+        <h5>Varje fredag kväll / måndag morgon (för TFM 1,50×)</h5>
+        <ol>
+          <li>Kolla SPY Weekly (indikatorn TFM 10% System) efter fredagsstängning kl. 22:00.</li>
+          <li>Inom 10 % från 50W högsta stängning OCH över 50W SMA → köp 50 % SXR8 + 50 % DBPG måndag 09:00.</li>
+          <li>Mer än 10 % under 50W högsta ELLER under 50W SMA → sälj båda måndag 09:00 till kontanter.</li>
+          <li>1:a handelsdagen i månaden (om inne): balansera tillbaka till 50/50 vid större avvikelse.</li>
+        </ol>
+      </div>
+
+      <h3>3. Strategi A — TFM 10 % System (1,50× hävstång)</h3>
+      <p>Bygger på TradingView-indikatorn ”Trend Following Moron TFM 10% System” av starshiptrade (Dave S. Landry). Signaler utvärderas endast på fredagens veckostängning.</p>
+      <p><b>KÖP (ENTRY):</b> Veckostängningen på SPY är inom 10 % från de senaste 50 veckornas högsta veckostängning OCH över 50-veckors SMA.<br>
+      <b>SÄLJ (EXIT):</b> Veckostängningen är mer än 10 % under de senaste 50 veckornas högsta ELLER under 50-veckors SMA.</p>
+      <p><b>Hur du skapar 1,50× utan kreditlån:</b> Köp 50 % i en 1× S&amp;P 500 UCITS ETF (t.ex. SXR8 / CSPX) och 50 % i DBPG. Det ger 1,50× exponering. Handel läggs måndag morgon vid Xetra-öppning (09:00) efter fredagssignal.</p>
+
+      <h3>4. Strategi B — DBPG (2× S&amp;P 500 / 2× LRS) med SMA 200 eller SMA 220</h3>
+      <p><b>KÖP:</b> SPY stänger på dagsdiagrammet över SMA 200 (resp. SMA 220) → köp 100 % DBPG.<br>
+      <b>SÄLJ:</b> SPY stänger under SMA 200 (resp. SMA 220) → sälj allt DBPG och ligg i 100 % kontanter.</p>
+      <p>Kontrollera SPY:s stängning efter kl. 22:00 svensk tid. Vid omslag läggs ordern i DBPG nästa handelsdag vid Xetra-öppning (09:00). SMA 220 har historiskt gett något mildare drawdown över lång period.</p>
+
+      <h3>5. Viktigt att komma ihåg i praktiken</h3>
+      <ul>
+        <li>Separera gärna kapitalet på två konton/hinkar (t.ex. 50 % till TFM 1,50× och 50 % till DBPG SMA 200/220) så att du aldrig blandar ihop vilken del av DBPG-innehavet som hör till vilken signal.</li>
+        <li>Hävstång + valuta: Både SXR8 och DBPG följer S&amp;P 500 i USD (handlas i EUR på Xetra). Du har alltså full USD-exponering medan du är inne.</li>
+        <li>Följ signalen mekaniskt: Strategiernas styrka ligger i att slippa de riktigt djupa krascherna (−55 % till −60 %). Sälj när regeln säger sälj, och köp tillbaka när regeln säger köp.</li>
+      </ul>
     </section>
     <footer>Källa: StockCharts.com dagliga stängningskurser för SPY, samma data som MLR-indikatorn. SMA 220 är det enkla glidande medelvärdet av de senaste 220 stängningarna. Statusen uppdateras varje vardagsmorgon, före 09:00. Weekly TFM Strategi bygger på SPY:s veckostaplar (OHLC från Yahoo Finance) och räknas om varje vardagskväll runt kl. 21:35 svensk tid; bara avslutade veckor räknas. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#spy">https://jelicatten.github.io/MLR-indicator/#spy</a></footer>
   </div>
