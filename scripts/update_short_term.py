@@ -771,6 +771,187 @@ def schedule_guard():
     return False
 
 
+# ---------------------------------------------------------------- Weekly TFM 10 % (SPY)
+# Dave Landrys TFM 10% System på SPY:s veckostaplar (måndag–fredag), samma regler som
+# står på SPY-fliken (TradingView-indikatorn "Trend Following Moron TFM 10% System"):
+#   * sma50w = 50-veckors SMA av veckostängningar, hi50w = högsta veckostängning på 50 veckor.
+#   * KÖP (→ INNE): två veckostaplar i rad med low > sma50w (Landry Light) OCH
+#     veckostängning >= 0,90 × hi50w.
+#   * SÄLJ (→ UTE): veckostängning < sma50w OCH (stängning < 0,90 × hi50w ELLER
+#     sma50w > 0,90 × hi50w).
+# Bara avslutade veckor räknas. Kurser: faktiska (icke utdelningsjusterade) OHLC.
+TFM_YEARS = 8
+NYSE_FRIDAY_HOLIDAYS = {  # fredagar då NYSE är stängt
+    "2024-03-29", "2025-04-18", "2026-04-03", "2026-12-25", "2027-01-01", "2027-03-26",
+}
+NYSE_EARLY_CLOSE = {  # dagar då NYSE stänger 13:00 ET
+    "2024-07-03", "2024-11-29", "2024-12-24",
+    "2025-07-03", "2025-11-28", "2025-12-24",
+    "2026-11-27", "2026-12-24",
+    "2027-11-26",
+}
+
+
+def _spy_ohlc_daily():
+    """Dagliga SPY-kurser (High, Low, Close) för TFM_YEARS år. yfinance först, chart-endpoint som reserv."""
+    start = (dt.datetime.now(NY).date() - dt.timedelta(days=365 * TFM_YEARS + 10)).isoformat()
+    try:
+        import yfinance as yf
+        df = yf.download("SPY", start=start, auto_adjust=False, progress=False)
+        if df is not None and not df.empty:
+            out = pd.DataFrame({k: field(df, k)["SPY"] if isinstance(df.columns, pd.MultiIndex) else field(df, k).iloc[:, 0]
+                                for k in ("High", "Low", "Close")})
+            out = out.dropna(subset=["Close"])
+            if len(out) > 300:
+                return out
+        log("yfinance gav inga SPY OHLC-kurser för TFM.")
+    except Exception as e:
+        log(f"yfinance misslyckades för TFM: {e}")
+    from curl_cffi import requests as cr
+    session = cr.Session(impersonate="chrome")
+    p1 = int(pd.Timestamp(start, tz="UTC").timestamp())
+    url = (f"https://query2.finance.yahoo.com/v8/finance/chart/SPY?period1={p1}"
+           f"&period2={int(time.time()) + 86400}&interval=1d&events=div%2Csplit")
+    for attempt in range(3):
+        try:
+            r = session.get(url, timeout=25)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            res = r.json()["chart"]["result"][0]
+            idx = (pd.to_datetime(res["timestamp"], unit="s", utc=True)
+                   .tz_convert("America/New_York").tz_localize(None).normalize())
+            q = res["indicators"]["quote"][0]
+            out = pd.DataFrame({"High": q["high"], "Low": q["low"], "Close": q["close"]}, index=idx, dtype="float64")
+            out = out[~out.index.duplicated(keep="last")].sort_index().dropna(subset=["Close"])
+            if len(out) > 300:
+                return out
+        except Exception as e:
+            log(f"chart-endpoint misslyckades för TFM ({e}).")
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError("kunde inte hämta SPY OHLC för TFM")
+
+
+def _session_closed(day, now):
+    """Har den amerikanska sessionen 'day' stängt?"""
+    today = now.date()
+    if day < today:
+        return True
+    if day > today or now.weekday() >= 5:
+        return day < today
+    close_h = 13 if day.isoformat() in NYSE_EARLY_CLOSE else 16
+    return now.hour >= close_h
+
+
+def compute_tfm_weekly(now=None):
+    now = now or dt.datetime.now(NY)
+    d = _spy_ohlc_daily()
+    # Ta bort dagens rad om sessionen inte har stängt (kvällskörningen sker 15:35 ET).
+    if len(d) and not _session_closed(d.index[-1].date(), now):
+        log(f"TFM: hoppar över dagens ej stängda rad {d.index[-1].date()}.")
+        d = d.iloc[:-1]
+    wk = d.index.to_period("W-FRI")
+    g = d.groupby(wk)
+    w = pd.DataFrame({
+        "high": g["High"].max(),
+        "low": g["Low"].min(),
+        "close": g["Close"].last(),
+        "last_day": d.index.to_series().groupby(wk).last(),
+    })
+    # Är sista veckan avslutad?
+    last_period = w.index[-1]
+    friday = last_period.end_time.normalize().date()
+    last_day = w["last_day"].iloc[-1].date()
+    today = now.date()
+    if last_day == friday:
+        complete = _session_closed(friday, now)
+    elif friday < today:
+        complete = True  # fredagen var helgdag (t.ex. juldagen) – veckan slutade tidigare
+    elif friday == today:
+        # Fredag utan fredagsrad: avslutad bara om fredagen är en känd börshelgdag
+        # och veckans sista handelsdag har stängt.
+        complete = (friday.isoformat() in NYSE_FRIDAY_HOLIDAYS and last_day >= friday - dt.timedelta(days=1)
+                    and _session_closed(last_day, now))
+    else:
+        # Fredagen ligger framåt i tiden: veckan är ändå avslutad om fredagen är en
+        # känd börshelgdag (t.ex. juldagen) och veckans sista handelsdag har stängt.
+        complete = (friday.isoformat() in NYSE_FRIDAY_HOLIDAYS and last_day >= friday - dt.timedelta(days=1)
+                    and _session_closed(last_day, now))
+    dropped_week = None
+    if not complete:
+        dropped_week = last_day.isoformat()
+        w = w.iloc[:-1]
+    if len(w) < 60:
+        raise RuntimeError(f"för få veckor för TFM ({len(w)})")
+
+    w["sma50"] = w["close"].rolling(50, min_periods=50).mean()
+    w["hi50"] = w["close"].rolling(50, min_periods=50).max()
+    w["ll"] = w["low"] > w["sma50"]
+    w["buy"] = w["ll"] & w["ll"].shift(1, fill_value=False).astype(bool) & (w["close"] >= 0.90 * w["hi50"])
+    w["sell"] = (w["close"] < w["sma50"]) & ((w["close"] < 0.90 * w["hi50"]) | (w["sma50"] > 0.90 * w["hi50"]))
+
+    state = None
+    switches = []
+    states = []
+    for _, r in w.iterrows():
+        if pd.isna(r["sma50"]):
+            states.append(None)
+            continue
+        prev = state
+        if bool(r["buy"]):
+            state = "IN"
+        elif bool(r["sell"]):
+            state = "OUT"
+        if state is not None and prev is not None and state != prev:
+            switches.append({"date": r["last_day"].date().isoformat(), "from": prev, "to": state})
+        states.append(state)
+    w["state"] = states
+    if state is None:
+        raise RuntimeError("TFM-läget kunde inte bestämmas")
+
+    last = w.iloc[-1]
+    prev = w.iloc[-2]
+    hi_win = w.iloc[-50:]
+    hi_row = hi_win.loc[hi_win["close"].idxmax()]
+    end = last["last_day"].date()
+    fri = w.index[-1].end_time.normalize().date()
+    series = []
+    for per, r in w.iloc[-60:].iterrows():
+        series.append({
+            "week_end": r["last_day"].date().isoformat(),
+            "low": r2(r["low"]), "close": r2(r["close"]),
+            "sma50w": r2(r["sma50"]), "hi50w": r2(r["hi50"]),
+            "landry_light": bool(r["ll"]), "buy": bool(r["buy"]), "sell": bool(r["sell"]),
+            "state": r["state"],
+        })
+    return {
+        "strategy": "TFM 10 % (1,50×), veckostängning på SPY",
+        "source": "Yahoo Finance dagliga SPY-kurser (OHLC, ej utdelningsjusterade), sammanslagna till veckor måndag–fredag",
+        "week_end": end.isoformat(),
+        "week_friday": fri.isoformat(),
+        "week_ended_early": end != fri,
+        "weekly_close": r2(last["close"]),
+        "weekly_low": r2(last["low"]),
+        "sma50w": r2(last["sma50"]),
+        "hi50w": r2(last["hi50"]),
+        "hi50w_week_end": hi_row["last_day"].date().isoformat(),
+        "level_minus10": r2(0.90 * last["hi50"]),
+        "pct_vs_sma50w": r2((last["close"] / last["sma50"] - 1) * 100),
+        "pct_from_hi50w": r2((last["close"] / last["hi50"] - 1) * 100),
+        "within_10pct": bool(last["close"] >= 0.90 * last["hi50"]),
+        "landry_light": bool(last["ll"]),
+        "prev_landry_light": bool(prev["ll"]),
+        "buy_signal": bool(last["buy"]),
+        "sell_signal": bool(last["sell"]),
+        "state": state,
+        "last_switch": switches[-1] if switches else None,
+        "switches_since_2019": [s for s in switches if s["date"] >= "2019-01-01"],
+        "weeks_used": int(len(w)),
+        "first_week_end": w["last_day"].iloc[0].date().isoformat(),
+        "incomplete_week_skipped": dropped_week,
+        "recent_weeks": series,
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", action="store_true", help="bygg om hela historiken")
@@ -824,6 +1005,18 @@ def main():
         fail(f"senaste handelsdag {last['date']} är {age} dagar gammal")
 
     out = build_json(history, ndx_total, spx_total)
+    # Weekly TFM 10 % för SPY-fliken. Ett fel här får inte stoppa kvällens signaler:
+    # då behålls föregående sparade TFM-sammanfattning.
+    try:
+        out["spy_tfm_weekly"] = compute_tfm_weekly()
+        t = out["spy_tfm_weekly"]
+        log(f"Weekly TFM: vecka t.o.m. {t['week_end']}: stängning {t['weekly_close']} · 50v SMA {t['sma50w']} · "
+            f"50v högsta {t['hi50w']} · läge {t['state']} · senaste omslag {t['last_switch']}")
+    except Exception as e:
+        log(f"Weekly TFM kunde inte beräknas ({e}).")
+        if existing and existing.get("spy_tfm_weekly"):
+            out["spy_tfm_weekly"] = existing["spy_tfm_weekly"]
+            log("Behåller tidigare sparad spy_tfm_weekly.")
     tmp = args.out + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))

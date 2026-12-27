@@ -146,6 +146,12 @@
   .explain { border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 4px 16px; }
 
   /* SPY-fliken */
+  /* SPY-fliken: två statusrutor sida vid sida */
+  .spy-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 22px; align-items: stretch; }
+  .spy-cards .spy-status { margin-top: 0; display: flex; flex-direction: column; }
+  .spy-card-title { margin: 0 0 10px; font-size: 16px; font-weight: 650; color: var(--text); letter-spacing: -0.005em; }
+  .spy-cards .spy-metrics { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .spy-cards .spy-cross { margin-top: auto; padding-top: 12px; }
   .spy-check { border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 14px 18px 12px; }
   .spy-check .spy-check-title { display: block; font-weight: 650; margin-bottom: 4px; }
   .spy-check ol { margin: 0; padding-left: 22px; }
@@ -164,14 +170,19 @@
   .spy-metrics .md { display: block; font-size: 12.5px; opacity: 0.78; font-variant-numeric: tabular-nums; }
   .spy-cross { margin: 12px 0 0; font-size: 12.5px; opacity: 0.85; }
   @media (max-width: 760px) {
+    .spy-cards { grid-template-columns: 1fr; gap: 12px; margin-top: 16px; }
     .spy-metrics { grid-template-columns: 1fr 1fr; }
     .spy-check { padding: 12px 14px 10px; }
     .spy-status { padding: 14px 14px 12px; }
   }
   @media (max-width: 760px) {
     .kpis { grid-template-columns: 1fr; }
-    .tabs button { font-size: 14px; padding: 8px 10px 9px; }
+    .tabs { gap: 2px; }
+    .tabs button { font-size: 14px; padding: 8px 10px 9px; white-space: nowrap; }
     .kpi .kv { font-size: 28px; }
+  }
+  @media (max-width: 420px) {
+    .tabs button { font-size: 13px; padding: 8px 7px 9px; }
   }
   @media print {
     .tabs { display: none !important; }
@@ -186,6 +197,7 @@
     <button type="button" role="tab" id="tab-mlr" data-tab="mlr" aria-controls="view-mlr" aria-selected="true">MLR-indikatorn</button>
     <button type="button" role="tab" id="tab-short" data-tab="short-term" aria-controls="view-short" aria-selected="false" tabindex="-1">Kortsiktiga signaler<span class="dot" id="stDot" hidden title="Minst en kortsiktig signal är utlöst"></span></button>
     <button type="button" role="tab" id="tab-spy" data-tab="spy" aria-controls="view-spy" aria-selected="false" tabindex="-1">SPY</button>
+    <button type="button" role="tab" id="tab-nasdaq" data-tab="nasdaq" aria-controls="view-nasdaq" aria-selected="false" tabindex="-1">Nasdaq</button>
   </nav>
   <div id="view-mlr" role="tabpanel" aria-labelledby="tab-mlr">
   <header class="top">
@@ -284,19 +296,30 @@
         <p class="summary">Handelsinstruktion för två trendföljande S&amp;P 500-strategier: 1) TFM 10 % (1,50×) och 2) DBPG 2× med SMA 220</p>
       </div>
     </header>
+    <div class="spy-cards">
+      <div id="spyStatus" class="spy-status" aria-live="polite">
+        <p class="spy-card-title">Daglig strategi — DBPG 2×</p>
+        <div><span class="spy-pill" id="spyPill">Laddar …</span></div>
+        <p class="spy-lead" id="spyLead">Hämtar SPY:s senaste stängning och SMA 220.</p>
+        <div class="spy-metrics" id="spyMetrics" hidden></div>
+        <p class="spy-cross" id="spyCross" hidden></p>
+      </div>
+      <div id="spyTfm" class="spy-status" aria-live="polite">
+        <p class="spy-card-title">Weekly TFM Strategi</p>
+        <div><span class="spy-pill" id="tfmPill">Laddar …</span></div>
+        <p class="spy-lead" id="tfmLead">Hämtar SPY:s senaste veckostängning, 50-veckors SMA och TFM-läget.</p>
+        <div class="spy-metrics" id="tfmMetrics" hidden></div>
+        <p class="spy-cross" id="tfmSwitch" hidden></p>
+      </div>
+    </div>
+    <div id="spyError" class="error" hidden></div>
+    <div id="tfmError" class="error" hidden></div>
     <section>
       <h2>Daglig strategi — DBPG 2× (SMA 220)</h2>
       <div class="spy-check">
         <p style="margin:0 0 6px 0;"><b>KÖP:</b> SPY stänger på dagsdiagrammet över SMA 220 → köp 100 % DBPG.</p>
         <p style="margin:0 0 8px 0;"><b>SÄLJ:</b> SPY stänger under SMA 220 → sälj allt DBPG och ligg i 100 % kontanter.</p>
         <p style="margin:0;">Kontrollera SPY:s stängning efter kl. 22:00 svensk tid. Vid omslag läggs ordern i DBPG nästa handelsdag vid Xetra-öppning (09:00). SMA 220 har historiskt gett något mildare drawdown över lång period.</p>
-      </div>
-      <div id="spyError" class="error" hidden></div>
-      <div id="spyStatus" class="spy-status" aria-live="polite">
-        <span class="spy-pill" id="spyPill">Laddar …</span>
-        <p class="spy-lead" id="spyLead">Hämtar SPY:s senaste stängning och SMA 220.</p>
-        <div class="spy-metrics" id="spyMetrics" hidden></div>
-        <p class="spy-cross" id="spyCross" hidden></p>
       </div>
     </section>
     <section>
@@ -309,7 +332,19 @@
         <p style="margin:0;"><b>Hur du skapar 1,50× utan kreditlån:</b> Köp 50 % i en 1× S&amp;P 500 UCITS ETF (t.ex. SXR8 / CSPX) och 50 % i DBPG (2×). Det ger 1,50× exponering medan signalen är inne; vid säljsignal säljs båda till kontanter. Handel läggs måndag morgon vid Xetra-öppning (kl. 09:00) efter bekräftad fredagssignal.</p>
       </div>
     </section>
-    <footer>Källa: StockCharts.com dagliga stängningskurser för SPY, samma data som MLR-indikatorn. SMA 220 är det enkla glidande medelvärdet av de senaste 220 stängningarna. Statusen uppdateras varje vardagsmorgon, före 09:00. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#spy">https://jelicatten.github.io/MLR-indicator/#spy</a></footer>
+    <footer>Källa: StockCharts.com dagliga stängningskurser för SPY, samma data som MLR-indikatorn. SMA 220 är det enkla glidande medelvärdet av de senaste 220 stängningarna. Statusen uppdateras varje vardagsmorgon, före 09:00. Weekly TFM Strategi bygger på SPY:s veckostaplar (OHLC från Yahoo Finance) och räknas om varje vardagskväll runt kl. 21:35 svensk tid; bara avslutade veckor räknas. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#spy">https://jelicatten.github.io/MLR-indicator/#spy</a></footer>
+  </div>
+  <div id="view-nasdaq" role="tabpanel" aria-labelledby="tab-nasdaq" hidden>
+    <header class="top">
+      <div>
+        <h1>Nasdaq</h1>
+      </div>
+    </header>
+    <section>
+      <div class="spy-check">
+        <p style="margin:0;">Fliken är förberedd för Nasdaq-strategier och signaler.</p>
+      </div>
+    </section>
   </div>
 </div>
 <script>
@@ -1053,12 +1088,13 @@
   }
 
   // ---------- flikar ----------
-  var TABS = ["mlr", "short-term", "spy"];
-  var TAB_IDS = { "mlr": "tab-mlr", "short-term": "tab-short", "spy": "tab-spy" };
-  var VIEW_IDS = { "mlr": "view-mlr", "short-term": "view-short", "spy": "view-spy" };
+  var TABS = ["mlr", "short-term", "spy", "nasdaq"];
+  var TAB_IDS = { "mlr": "tab-mlr", "short-term": "tab-short", "spy": "tab-spy", "nasdaq": "tab-nasdaq" };
+  var VIEW_IDS = { "mlr": "view-mlr", "short-term": "view-short", "spy": "view-spy", "nasdaq": "view-nasdaq" };
   function currentTab() {
     if (location.hash === "#short-term") return "short-term";
     if (location.hash === "#spy") return "spy";
+    if (location.hash === "#nasdaq") return "nasdaq";
     return "mlr";
   }
   function showTab(tab, updateHash) {
@@ -1071,7 +1107,8 @@
       btn.tabIndex = t === tab ? 0 : -1;
     });
     document.title = isShort ? "Kortsiktiga signaler & MLR-indikatorn"
-      : tab === "spy" ? "SPY & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
+      : tab === "spy" ? "SPY & MLR-indikatorn"
+      : tab === "nasdaq" ? "Nasdaq & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
     if (updateHash) {
       var h = tab === "mlr" ? "#mlr" : "#" + tab;
       if (location.hash !== h) history.replaceState(null, "", h);
@@ -1376,6 +1413,7 @@
   "use strict";
   var MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
   var N = 220;
+  var WD = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
 
   function fmt(v, d) {
     if (d === undefined) d = 2;
@@ -1455,6 +1493,59 @@
     return '<div><span class="ml">' + label + '</span><span class="mv">' + value + '</span>' +
       (detail ? '<span class="md">' + detail + '</span>' : "") + "</div>";
   }
+
+  function renderTfm(t) {
+    if (!t || !t.week_end || !t.state) throw new Error("TFM-data saknas");
+    var active = t.state === "IN";
+    var box = document.getElementById("spyTfm");
+    box.classList.remove("on", "off");
+    box.classList.add(active ? "on" : "off");
+    document.getElementById("tfmPill").textContent = active ? "AKTIV — 1,50×" : "UTE — Kontanter";
+    document.getElementById("tfmLead").textContent = active
+      ? "TFM 10 % är inne: 50 % 1× + 50 % DBPG (1,50×)."
+      : "TFM 10 % är ute: ligg i 100 % kontanter.";
+
+    var wd = WD[new Date(Date.UTC(+t.week_end.slice(0, 4), +t.week_end.slice(5, 7) - 1, +t.week_end.slice(8, 10))).getUTCDay()];
+    var closeDetail = wd + " " + dateLabel(t.week_end);
+    if (t.week_ended_early) closeDetail += " (fredag stängd)";
+
+    var ds = t.pct_vs_sma50w;
+    var smaDetail = (ds > 0 ? "+" : ds < 0 ? "−" : "") + fmt(Math.abs(ds), 1) + " % " +
+      (ds > 0 ? "över 50v SMA" : ds < 0 ? "under 50v SMA" : "från 50v SMA");
+    var dh = t.pct_from_hi50w;
+    var hiText = (dh < 0 ? "−" : dh > 0 ? "+" : "") + fmt(Math.abs(dh), 1) + " %";
+    var hiDetail = (t.within_10pct ? "inom 10 %" : "mer än 10 % under") + " · högsta " + fmt(t.hi50w, 2) + " USD";
+
+    document.getElementById("tfmMetrics").hidden = false;
+    document.getElementById("tfmMetrics").innerHTML =
+      metric("Veckostängning", fmt(t.weekly_close, 2) + " USD", closeDetail) +
+      metric("50v SMA", fmt(t.sma50w, 2) + " USD", smaDetail) +
+      metric("Avstånd från 50v högsta", hiText, hiDetail) +
+      metric("Lägsta kurs i veckan", fmt(t.weekly_low, 2) + " USD",
+        t.landry_light ? "över 50v SMA (Landry Light)" : "inte helt över 50v SMA");
+
+    var sw = document.getElementById("tfmSwitch");
+    sw.hidden = false;
+    if (t.last_switch && t.last_switch.date) {
+      sw.textContent = "Senaste omslag: " + (t.last_switch.to === "IN" ? "köp" : "sälj") + " vid veckostängning " +
+        dateLabel(t.last_switch.date) + " (" + (t.last_switch.to === "IN" ? "till AKTIV" : "till UTE") + ")";
+    } else {
+      sw.textContent = "Senaste omslag: inget omslag i den sparade historiken.";
+    }
+    window.__tfmReady = true;
+    window.__tfmDebug = t;
+  }
+
+  fetch("data/short_term_signals.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (json) { renderTfm(json.spy_tfm_weekly); })
+    .catch(function (err) {
+      var el = document.getElementById("tfmError");
+      el.hidden = false;
+      el.textContent = "Kunde inte hämta Weekly TFM-status (" + err.message + ").";
+      document.getElementById("tfmPill").textContent = "Status saknas";
+      document.getElementById("tfmLead").textContent = "";
+    });
 
   fetch("data/mlr_dashboard_data.json", { cache: "no-store" })
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
