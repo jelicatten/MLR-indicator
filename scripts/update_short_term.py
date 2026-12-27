@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uppdatera de kortfristiga signalerna för MLR-hemsidans flik "Kortfristiga signaler".
+"""Uppdatera de kortsiktiga signalerna för MLR-hemsidans flik "Kortsiktiga signaler".
 
 Tre signaler (dagliga kurser från Yahoo Finance via yfinance):
   * SPY RSI(3)  – Wilders RSI med längd 3 på SPY (samma som TradingView ta.rsi(close, 3)
@@ -22,7 +22,7 @@ Notiser (skickas varje vardagskväll, även när ingen signal löst ut):
   * ntfy-push om NTFY_TOPIC är satt.
   * E-post via Gmail om GMAIL_ADDRESS och GMAIL_APP_PASSWORD är satta
     (mottagare ALERT_EMAIL_TO, annars GMAIL_ADDRESS). Mejlet samlar både de
-    kortfristiga signalerna och MLR-indikatorn (senaste bekräftade stängning
+    kortsiktiga signalerna och MLR-indikatorn (senaste bekräftade stängning
     från data/mlr_dashboard_data.json, med Fredriks köpsignal beräknad med
     samma logik som index.html).
 
@@ -562,7 +562,7 @@ def compose(latest, mlr=None):
     else:
         subject = f"Kvällsstatus ({sv_short(latest['date'])}): {mlr_val} · {st_vals}"
 
-    # ---- ntfy-rubrik (som tidigare för kortfristiga; MLR-köpsignal läggs till)
+    # ---- ntfy-rubrik (som tidigare för kortsiktiga; MLR-köpsignal läggs till)
     if trig:
         title = "KÖPSIGNAL: " + " / ".join(names) + (" + MLR-köpsignal" if mlr_buy else "")
     elif mlr_buy:
@@ -571,15 +571,15 @@ def compose(latest, mlr=None):
         title = f"Kvällsstatus: Ingen signal ({latest['date']})"
 
     # ---- mejl, klartext
-    e = ["KVÄLLSRAPPORT – MLR-INDIKATORN OCH KORTFRISTIGA SIGNALER", ""]
-    e.append("KORTFRISTIGA SIGNALER (kvällens siffror)")
+    e = ["KVÄLLSRAPPORT – MLR-INDIKATORN OCH KORTSIKTIGA SIGNALER", ""]
+    e.append("KORTSIKTIGA SIGNALER (kvällens siffror)")
     e.append(head)
     e.append(f"- SPY RSI(3): {sv_num(latest['spy_rsi3'])}  (signal < 20) – {mark('spy_rsi3')}"
              f"  · SPY-stängning {sv_num(latest['spy_close'], 2)} USD")
     e.append(f"- NDFD (Nasdaq 100 > 5SMA): {sv_num(latest['ndfd'])} %  (signal < 15 %) – {mark('ndfd')}")
     e.append(f"- S5FD (S&P 500 > 5SMA): {sv_num(latest['s5fd'])} %  (signal < 20 %) – {mark('s5fd')}")
     e.append(("Köpsignal: " + ", ".join(names) + " under sin gräns.") if trig
-             else "Ingen av de tre kortfristiga signalerna är utlöst.")
+             else "Ingen av de tre kortsiktiga signalerna är utlöst.")
     e.append("")
     e.append("MLR-INDIKATORN (senaste bekräftade stängning från StockCharts)")
     if mlr:
@@ -603,7 +603,7 @@ def compose(latest, mlr=None):
         e.append("MLR-data kunde inte läsas just nu (data/mlr_dashboard_data.json saknas eller är ofullständig).")
     e.append("")
     e.append(f"MLR-indikatorn: {SITE_MLR}")
-    e.append(f"Kortfristiga signaler: {SITE_SHORT}")
+    e.append(f"Kortsiktiga signaler: {SITE_SHORT}")
     email_body = "\n".join(e)
 
     return {"triggered": bool(trig) or mlr_buy, "short_triggered": bool(trig), "mlr_buy": mlr_buy,
@@ -636,7 +636,7 @@ def html_email(latest, msg):
                      + ", ".join(NAMES[k] for k in trig) + " under sin gräns.</div>")
     else:
         st_banner = ('<div style="background:#f1f5f9;border:1px solid #e2e8f0;color:#334155;padding:12px 14px;'
-                     'border-radius:10px">Ingen av de tre kortfristiga signalerna är utlöst i kväll.</div>')
+                     'border-radius:10px">Ingen av de tre kortsiktiga signalerna är utlöst i kväll.</div>')
     when = "före stängning" if msg["state"] == "före stängning" else "stängning"
 
     if mlr:
@@ -690,9 +690,9 @@ def html_email(latest, msg):
 <div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1f2328;max-width:640px;margin:0 auto;padding:16px 10px">
 <div style="background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;padding:20px 18px">
 <h2 style="margin:0 0 4px;font-size:21px">Kvällsrapport</h2>
-<p style="margin:0 0 18px;color:#6b7280">MLR-indikatorn och kortfristiga signaler</p>
+<p style="margin:0 0 18px;color:#6b7280">MLR-indikatorn och kortsiktiga signaler</p>
 
-<h3 style="margin:0 0 4px;font-size:18px">Kortfristiga signaler</h3>
+<h3 style="margin:0 0 4px;font-size:18px">Kortsiktiga signaler</h3>
 <p style="margin:0 0 12px;color:#6b7280">Kvällens siffror · {_esc(sv_date(latest["date"], weekday=True))} · {when} · SPY {sv_num(latest["spy_close"], 2)} USD</p>
 {st_banner}
 <table style="border-collapse:collapse;width:100%;margin-top:12px;font-size:14px">
@@ -706,7 +706,7 @@ def html_email(latest, msg):
 
 <div style="margin-top:22px;border-top:1px solid #e5e7eb;padding-top:14px">
 <a href="{SITE_MLR}" style="{btn};background:#1f5fbf;color:#fff;border-color:#1f5fbf">MLR-indikatorn</a>
-<a href="{SITE_SHORT}" style="{btn};background:#fff;color:#1f5fbf">Kortfristiga signaler</a>
+<a href="{SITE_SHORT}" style="{btn};background:#fff;color:#1f5fbf">Kortsiktiga signaler</a>
 <div style="color:#6b7280;font-size:12px;margin-top:6px">{SITE_MLR}<br>{SITE_SHORT}</div>
 </div>
 </div>

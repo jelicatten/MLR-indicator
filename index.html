@@ -120,7 +120,7 @@
   .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--blue); font-weight: 650; }
   .tabs .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--sig); display: inline-block; box-shadow: 0 0 0 3px #dcf5e4; }
   .tabs .dot[hidden] { display: none; }
-  /* Kortfristiga signaler */
+  /* Kortsiktiga signaler */
   .st-banner { border-radius: 10px; padding: 14px 16px; margin-top: 22px; border: 1px solid #e2e8f0; background: #f1f5f9; color: #334155; }
   .st-banner.trig { border-color: #86d9a0; background: #e8f6ec; color: #14532d; }
   .st-banner .bt { font-size: 17px; font-weight: 700; }
@@ -144,6 +144,8 @@
   #stChartbox { position: relative; }
   #stTip { top: 8px; }
   .explain { border: 1px solid var(--border); background: var(--card); border-radius: 10px; padding: 4px 16px; }
+  .spy-placeholder { background: #fff; padding: 16px 18px; margin-top: 22px; }
+  .spy-placeholder p { margin: 0; }
   @media (max-width: 760px) {
     .kpis { grid-template-columns: 1fr; }
     .tabs button { font-size: 14px; padding: 8px 10px 9px; }
@@ -160,7 +162,8 @@
 <div class="wrap">
   <nav class="tabs" role="tablist" aria-label="Välj vy">
     <button type="button" role="tab" id="tab-mlr" data-tab="mlr" aria-controls="view-mlr" aria-selected="true">MLR-indikatorn</button>
-    <button type="button" role="tab" id="tab-short" data-tab="short-term" aria-controls="view-short" aria-selected="false" tabindex="-1">Kortfristiga signaler<span class="dot" id="stDot" hidden title="Minst en kortfristig signal är utlöst"></span></button>
+    <button type="button" role="tab" id="tab-short" data-tab="short-term" aria-controls="view-short" aria-selected="false" tabindex="-1">Kortsiktiga signaler<span class="dot" id="stDot" hidden title="Minst en kortsiktig signal är utlöst"></span></button>
+    <button type="button" role="tab" id="tab-spy" data-tab="spy" aria-controls="view-spy" aria-selected="false" tabindex="-1">SPY</button>
   </nav>
   <div id="view-mlr" role="tabpanel" aria-labelledby="tab-mlr">
   <header class="top">
@@ -220,7 +223,7 @@
   <div id="view-short" role="tabpanel" aria-labelledby="tab-short" hidden>
     <header class="top">
       <div>
-        <h1>Kortfristiga signaler</h1>
+        <h1>Kortsiktiga signaler</h1>
         <p class="summary" id="stSummary">Laddar data …</p>
       </div>
       <div class="head-actions">
@@ -251,6 +254,19 @@
       </section>
       <footer>Källa: Yahoo Finance dagliga kurser (justerade för utdelningar och splitar). NDFD bygger på Nasdaq 100-aktierna och S5FD på S&amp;P 500-aktierna enligt indexens sammansättning i december 2026. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#short-term">https://jelicatten.github.io/MLR-indicator/#short-term</a></footer>
     </div>
+  </div>
+  <div id="view-spy" role="tabpanel" aria-labelledby="tab-spy" hidden>
+    <header class="top">
+      <div>
+        <h1>SPY</h1>
+        <p class="summary">Signaler och anteckningar för SPY</p>
+      </div>
+    </header>
+    <section>
+      <div class="explain spy-placeholder">
+        <p><b>Fliken är förberedd.</b> Här kommer SPY-signaler och anteckningar från PDF:en att läggas in. Inget innehåll är ifyllt ännu.</p>
+      </div>
+    </section>
   </div>
 </div>
 <script>
@@ -994,21 +1010,31 @@
   }
 
   // ---------- flikar ----------
-  function currentTab() { return location.hash === "#short-term" ? "short-term" : "mlr"; }
+  var TABS = ["mlr", "short-term", "spy"];
+  var TAB_IDS = { "mlr": "tab-mlr", "short-term": "tab-short", "spy": "tab-spy" };
+  var VIEW_IDS = { "mlr": "view-mlr", "short-term": "view-short", "spy": "view-spy" };
+  function currentTab() {
+    if (location.hash === "#short-term") return "short-term";
+    if (location.hash === "#spy") return "spy";
+    return "mlr";
+  }
   function showTab(tab, updateHash) {
+    if (TABS.indexOf(tab) < 0) tab = "mlr";
     var isShort = tab === "short-term";
-    document.getElementById("view-mlr").hidden = isShort;
-    document.getElementById("view-short").hidden = !isShort;
-    var a = document.getElementById("tab-mlr"), b = document.getElementById("tab-short");
-    a.setAttribute("aria-selected", String(!isShort)); b.setAttribute("aria-selected", String(isShort));
-    a.tabIndex = isShort ? -1 : 0; b.tabIndex = isShort ? 0 : -1;
-    document.title = isShort ? "Kortfristiga signaler & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
+    TABS.forEach(function (t) {
+      document.getElementById(VIEW_IDS[t]).hidden = t !== tab;
+      var btn = document.getElementById(TAB_IDS[t]);
+      btn.setAttribute("aria-selected", String(t === tab));
+      btn.tabIndex = t === tab ? 0 : -1;
+    });
+    document.title = isShort ? "Kortsiktiga signaler & MLR-indikatorn"
+      : tab === "spy" ? "SPY & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
     if (updateHash) {
-      var h = isShort ? "#short-term" : "#mlr";
+      var h = tab === "mlr" ? "#mlr" : "#" + tab;
       if (location.hash !== h) history.replaceState(null, "", h);
     }
     if (isShort && H.length) { renderShort(); }
-    else if (!isShort) { window.dispatchEvent(new Event("resize")); }
+    else if (tab === "mlr") { window.dispatchEvent(new Event("resize")); }
   }
   document.querySelector(".tabs").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-tab]");
@@ -1016,9 +1042,10 @@
   });
   document.querySelector(".tabs").addEventListener("keydown", function (e) {
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      var next = currentTab() === "mlr" ? "short-term" : "mlr";
+      var i = TABS.indexOf(currentTab());
+      var next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
       showTab(next, true);
-      document.getElementById(next === "mlr" ? "tab-mlr" : "tab-short").focus();
+      document.getElementById(TAB_IDS[next]).focus();
     }
   });
   window.addEventListener("hashchange", function () { showTab(currentTab(), false); });
@@ -1039,7 +1066,7 @@
       document.getElementById("stDot").hidden = false;
     } else {
       banner.className = "st-banner";
-      banner.innerHTML = '<div class="bt">Ingen kortfristig köpsignal just nu</div>' +
+      banner.innerHTML = '<div class="bt">Ingen kortsiktig köpsignal just nu</div>' +
         '<div class="bs">Ingen av de tre signalerna ligger under sin gräns. ' + esc(when) + "</div>";
       document.getElementById("stDot").hidden = true;
     }
