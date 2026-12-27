@@ -218,6 +218,30 @@
     .spy-bg .bg-title { font-size: 21px; }
     .spy-bg .routine { padding: 10px 14px 2px; }
   }
+
+  /* GLB-fliken */
+  .glb-intro { margin: 14px 0 0; max-width: 980px; }
+  .glb-latest { border-radius: 10px; padding: 16px 18px 14px; margin-top: 20px; border: 1px solid #e2e8f0; background: #f8fafc; }
+  .glb-latest.has { border-color: #86d9a0; background: #f3fbf5; }
+  .glb-latest h2 { margin: 0 0 4px; }
+  .glb-latest .glb-sub { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .glb-latest.has .glb-sub { color: #14532d; }
+  .glb-none { margin: 6px 0 2px; font-weight: 600; }
+  .glb-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  .glb-scroll table { min-width: 1040px; }
+  .glb-scroll th { white-space: nowrap; }
+  .glb-scroll td { vertical-align: top; }
+  .glb-scroll td.num, .glb-scroll th.num { white-space: nowrap; }
+  .glb-scroll td.tk a { font-weight: 650; text-decoration: none; }
+  .glb-scroll td.tk a:hover { text-decoration: underline; }
+  .glb-scroll td.cmt { color: var(--muted); font-size: 12.5px; min-width: 180px; }
+  .glb-scroll tr.day-start td { border-top: 2px solid var(--border2); }
+  .glb-scroll td.dt { white-space: nowrap; }
+  .glb-hist-note { margin: -4px 0 10px; }
+  .glb-legend { margin-top: 10px; }
+  @media (max-width: 760px) {
+    .glb-latest { padding: 14px 12px 12px; }
+  }
 </style>
 </head>
 <body>
@@ -227,6 +251,7 @@
     <button type="button" role="tab" id="tab-spy" data-tab="spy" aria-controls="view-spy" aria-selected="false" tabindex="-1">SPY</button>
     <button type="button" role="tab" id="tab-nasdaq" data-tab="nasdaq" aria-controls="view-nasdaq" aria-selected="false" tabindex="-1">Nasdaq</button>
     <button type="button" role="tab" id="tab-short" data-tab="short-term" aria-controls="view-short" aria-selected="false" tabindex="-1">Kortsiktiga signaler<span class="dot" id="stDot" hidden title="Minst en kortsiktig signal är utlöst"></span></button>
+    <button type="button" role="tab" id="tab-glb" data-tab="glb" aria-controls="view-glb" aria-selected="false" tabindex="-1">GLB</button>
   </nav>
   <div id="view-mlr" role="tabpanel" aria-labelledby="tab-mlr">
   <header class="top">
@@ -316,6 +341,33 @@
         </div>
       </section>
       <footer>Källa: Yahoo Finance dagliga kurser (justerade för utdelningar och splitar). NDFD bygger på Nasdaq 100-aktierna och S5FD på S&amp;P 500-aktierna enligt indexens sammansättning i december 2026. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#short-term">https://jelicatten.github.io/MLR-indicator/#short-term</a></footer>
+    </div>
+  </div>
+  <div id="view-glb" role="tabpanel" aria-labelledby="tab-glb" hidden>
+    <header class="top">
+      <div>
+        <h1>GLB – Green Line Breakout</h1>
+        <p class="summary">Daglig lista över aktier på hela USA-börsen som gör ett Green Line Breakout enligt Dr. Eric Wish.</p>
+      </div>
+      <div class="head-actions">
+        <span class="updated" id="glbUpdated"></span>
+      </div>
+    </header>
+    <p class="glb-intro">Ett GLB (Green Line Breakout) är när en aktie stänger på en ny all-time high över sin Green Line – en tidigare all-time high-topp på månadsdiagrammet som inte passerats under minst 3 månaders konsolidering. Screenern går igenom alla amerikanska stamaktier (Nasdaq, NYSE m.fl.) och visar bara aktier med stängning minst 5 $ och 50-dagars snittvolym minst 100 000 aktier. Källa: <a href="https://wishingwealthblog.com/glossary/" target="_blank" rel="noopener">Wishing Wealth Blog – Glossary</a>.</p>
+    <div id="glbError" class="error" hidden></div>
+    <div id="glbApp" hidden>
+      <div class="glb-latest" id="glbLatest" aria-live="polite">
+        <h2 id="glbLatestTitle">Senaste handelsdagens nya GLB</h2>
+        <p class="glb-sub" id="glbLatestSub"></p>
+        <div id="glbLatestBody"></div>
+      </div>
+      <section>
+        <h2>Historik – tidigare GLB-utbrott (nyast överst)</h2>
+        <p class="small glb-hist-note" id="glbHistNote"></p>
+        <div id="glbHistBody"></div>
+      </section>
+      <p class="small glb-legend">Green Line = nivån som bröts. GL-månad = månaden då Green Line-toppen sattes. Bas (mån) = antal månader från den toppen till senaste handelsdag. % över GL = stängningen jämfört med Green Line. RWB = Dr. Wishs trendmönster Red White Blue på veckodiagrammet (Ja* = kortare historik, förenklad beräkning). Vol vs 50d = volymen på GLB-dagen delad med snittvolymen de 50 handelsdagarna före. Klicka på en ticker för att öppna grafen i TradingView.</p>
+      <footer>Källa: Nasdaq Trader symbol directory och Yahoo Finance dagliga och månatliga kurser. Listan uppdateras efter varje amerikansk handelsdag och nya GLB läggs överst. Aktuell sida: <a href="https://jelicatten.github.io/MLR-indicator/#glb">https://jelicatten.github.io/MLR-indicator/#glb</a></footer>
     </div>
   </div>
   <div id="view-spy" role="tabpanel" aria-labelledby="tab-spy" hidden>
@@ -1215,13 +1267,14 @@
   }
 
   // ---------- flikar ----------
-  var TABS = ["mlr", "short-term", "spy", "nasdaq"];
-  var TAB_IDS = { "mlr": "tab-mlr", "short-term": "tab-short", "spy": "tab-spy", "nasdaq": "tab-nasdaq" };
-  var VIEW_IDS = { "mlr": "view-mlr", "short-term": "view-short", "spy": "view-spy", "nasdaq": "view-nasdaq" };
+  var TABS = ["mlr", "spy", "nasdaq", "short-term", "glb"];
+  var TAB_IDS = { "mlr": "tab-mlr", "short-term": "tab-short", "spy": "tab-spy", "nasdaq": "tab-nasdaq", "glb": "tab-glb" };
+  var VIEW_IDS = { "mlr": "view-mlr", "short-term": "view-short", "spy": "view-spy", "nasdaq": "view-nasdaq", "glb": "view-glb" };
   function currentTab() {
     if (location.hash === "#short-term") return "short-term";
     if (location.hash === "#spy") return "spy";
     if (location.hash === "#nasdaq") return "nasdaq";
+    if (location.hash === "#glb") return "glb";
     return "mlr";
   }
   function showTab(tab, updateHash) {
@@ -1235,7 +1288,8 @@
     });
     document.title = isShort ? "Kortsiktiga signaler & MLR-indikatorn"
       : tab === "spy" ? "SPY & MLR-indikatorn"
-      : tab === "nasdaq" ? "Nasdaq & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
+      : tab === "nasdaq" ? "Nasdaq & MLR-indikatorn"
+      : tab === "glb" ? "GLB & MLR-indikatorn" : "MLR-indikatorn & Marknaden";
     if (updateHash) {
       var h = tab === "mlr" ? "#mlr" : "#" + tab;
       if (location.hash !== h) history.replaceState(null, "", h);
@@ -1533,6 +1587,101 @@
   // Visa rätt flik direkt, även innan datan laddats.
   showTab(currentTab(), false);
 })();
+
+  // ---------- GLB ----------
+  (function () {
+    var MONS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+    var WDS = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
+    function e(s) { return String(s === null || s === undefined ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function n(v, d) {
+      if (v === null || v === undefined || v === "" || isNaN(Number(v))) return "–";
+      v = Number(v);
+      var s = Math.abs(v).toFixed(d);
+      var parts = s.split(".");
+      var g = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+      return (v < 0 && Number(s) !== 0 ? "−" : "") + g + (parts[1] ? "," + parts[1] : "");
+    }
+    function parseDay(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; }
+    function longDay(s) { var d = parseDay(s); return d ? WDS[d.getUTCDay()] + " " + d.getUTCDate() + " " + MONS[d.getUTCMonth()] + " " + d.getUTCFullYear() : e(s); }
+    function shortDay(s) { var d = parseDay(s); return d ? d.getUTCDate() + " " + MONS[d.getUTCMonth()] + " " + d.getUTCFullYear() : e(s); }
+    function tvLink(r) {
+      var url = String(r.tv_url || "");
+      if (url.indexOf("https://www.tradingview.com/") !== 0) url = "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent((r.exchange || "") + ":" + (r.ticker || ""));
+      return '<a href="' + e(url) + '" target="_blank" rel="noopener" title="' + e(r.name || r.ticker) + ' (öppnas i TradingView)">' + e(r.ticker) + "</a>";
+    }
+    function cmp(a, b) {
+      if (a.glb_date !== b.glb_date) return a.glb_date < b.glb_date ? 1 : -1;
+      var pa = typeof a.pct_above_gl === "number" ? a.pct_above_gl : -Infinity;
+      var pb = typeof b.pct_above_gl === "number" ? b.pct_above_gl : -Infinity;
+      if (pa !== pb) return pb - pa;
+      return String(a.ticker).localeCompare(String(b.ticker));
+    }
+    var HEAD_LATEST = '<tr><th>Ticker</th><th>Bolag</th><th>Börs</th><th class="num">Stängning ($)</th><th class="num">Green Line ($)</th><th>GL-månad</th><th class="num">Bas (mån)</th><th class="num">% över GL</th><th>RWB</th><th class="num">Vol vs 50d (×)</th><th>Kommentar</th></tr>';
+    var HEAD_HIST = '<tr><th>GLB-datum</th>' + HEAD_LATEST.slice(4);
+    function cells(r) {
+      return '<td class="tk">' + tvLink(r) + "</td>" +
+        "<td>" + e(r.name) + "</td>" +
+        "<td>" + e(r.exchange) + "</td>" +
+        '<td class="num">' + n(r.close, 2) + "</td>" +
+        '<td class="num">' + n(r.green_line, 2) + "</td>" +
+        "<td>" + e(r.gl_date) + "</td>" +
+        '<td class="num">' + (r.base_months === null || r.base_months === undefined ? "–" : n(r.base_months, 0)) + "</td>" +
+        '<td class="num">' + n(r.pct_above_gl, 1) + "</td>" +
+        "<td>" + e(r.rwb || "–") + "</td>" +
+        '<td class="num">' + n(r.vol_ratio, 2) + "</td>" +
+        '<td class="cmt">' + e(r.comment) + "</td>";
+    }
+    function tableLatest(rows) {
+      return '<div class="glb-scroll"><table><thead>' + HEAD_LATEST + "</thead><tbody>" +
+        rows.map(function (r) { return "<tr>" + cells(r) + "</tr>"; }).join("") + "</tbody></table></div>";
+    }
+    function tableHist(rows) {
+      var prev = null;
+      var body = rows.map(function (r) {
+        var first = r.glb_date !== prev;
+        var start = first && prev !== null;
+        prev = r.glb_date;
+        return '<tr' + (start ? ' class="day-start"' : "") + '><td class="dt">' + (first ? e(r.glb_date) : "") + "</td>" + cells(r) + "</tr>";
+      }).join("");
+      return '<div class="glb-scroll"><table><thead>' + HEAD_HIST + "</thead><tbody>" + body + "</tbody></table></div>";
+    }
+    function render(data) {
+      var entries = (data.entries || []).filter(function (r) { return r && r.glb_date && r.ticker; }).slice().sort(cmp);
+      var latest = data.latest_trading_date || (entries.length ? entries[0].glb_date : "");
+      var todays = entries.filter(function (r) { return r.glb_date === latest; });
+      var older = entries.filter(function (r) { return r.glb_date !== latest; });
+      var card = document.getElementById("glbLatest");
+      document.getElementById("glbLatestTitle").textContent = "Senaste handelsdagens nya GLB" + (latest ? " – " + longDay(latest) : "");
+      var uni = data.universe_count ? n(data.universe_count, 0) + " skannade amerikanska aktier" : "";
+      if (todays.length) {
+        card.classList.add("has");
+        document.getElementById("glbLatestSub").textContent = todays.length + (todays.length === 1 ? " ny GLB" : " nya GLB") + (uni ? " · " + uni : "");
+        document.getElementById("glbLatestBody").innerHTML = tableLatest(todays);
+      } else {
+        card.classList.remove("has");
+        document.getElementById("glbLatestSub").textContent = uni;
+        document.getElementById("glbLatestBody").innerHTML = '<p class="glb-none">Inga nya GLB den senaste handelsdagen' + (latest ? " (" + shortDay(latest) + ")" : "") + ".</p>";
+      }
+      document.getElementById("glbHistNote").textContent = older.length
+        ? older.length + (older.length === 1 ? " tidigare GLB sparad." : " tidigare GLB sparade.") + " Nya dagar läggs till överst."
+        : "";
+      document.getElementById("glbHistBody").innerHTML = older.length ? tableHist(older) : '<p class="muted">Inga tidigare GLB sparade ännu.</p>';
+      var up = document.getElementById("glbUpdated");
+      if (data.updated_at) {
+        var d = new Date(data.updated_at);
+        up.textContent = isNaN(d.getTime()) ? "" : "Senast uppdaterad: " + new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(d) + " (svensk tid)";
+      }
+      document.getElementById("glbApp").hidden = false;
+    }
+    fetch("data/glb_history.json", { cache: "no-store" })
+      .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+      .then(render)
+      .catch(function (err) {
+        var el = document.getElementById("glbError");
+        el.hidden = false;
+        el.textContent = "Kunde inte läsa data/glb_history.json (" + err.message + ").";
+      });
+  })();
 </script>
 
 <script>
