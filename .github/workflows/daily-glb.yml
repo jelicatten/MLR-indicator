@@ -1,0 +1,62 @@
+name: Daglig GLB-screener (USA)
+
+on:
+  schedule:
+    # 07:00 UTC = 08:00 svensk vintertid (CET) / 09:00 svensk sommartid (CEST), måndag–fredag.
+    # Då har USA-börsen stängt och kurserna hunnit sätta sig. Skild från daily-mlr.yml (06:30 UTC).
+    - cron: "0 7 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: glb-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Hämta sajten
+        uses: actions/checkout@v4
+
+      - name: Installera Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Månad för cachen
+        id: month
+        run: echo "ym=$(TZ=America/New_York date +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Cacha månadskurser
+        uses: actions/cache@v4
+        with:
+          path: .cache/glb
+          key: glb-monthly-${{ runner.os }}-${{ steps.month.outputs.ym }}
+
+      - name: Installera beroenden
+        run: pip install -r requirements.txt
+
+      - name: Skanna efter Green Line Breakouts och skicka mejl
+        env:
+          GLB_CACHE_DIR: .cache/glb
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+        run: python scripts/update_glb.py
+
+      - name: Spara ny GLB-historik om något ändrats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/glb_history.json
+          if git diff --cached --quiet; then
+            echo "Ingen ändring i GLB-historiken."
+          else
+            git commit -m "GLB: uppdatera historik $(date -u +%Y-%m-%d)"
+            git pull --rebase origin main
+            git push
+          fi
