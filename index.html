@@ -285,7 +285,7 @@
     <section>
       <h2>Vad som är vad</h2>
       <div class="legend" id="legend"></div>
-      <p>Så läser du signalen: när både marknaden och MLR har fallit ett tag och börjar vända upp över sina MA10 samtidigt.</p>
+      <p>Så läser du signalen: när både marknaden och MLR har fallit ett tag och börjar vända upp över sina SMA10 samtidigt.</p>
     </section>
     <section>
       <h2>De 9 komponenterna i MLR</h2>
@@ -298,8 +298,8 @@
     <section>
       <h2>När blir det aktuellt för köp?</h2>
       <div class="rules">
-        <div class="rule"><b>1. Förkrav (laddat läge)</b>Indexets MA10 har först fallit under sin MA50, alltså en riktig rekyl och inte bara en kort paus i en upptrend.</div>
-        <div class="rule"><b>2. Köpsignal (grön pil ▲)</b>Första dagen därefter då både MLR-indikatorn och index stänger över sina respektive MA10.</div>
+        <div class="rule"><b>1. Förkrav (laddat läge)</b>Indexets SMA10 har först fallit under sin SMA50, alltså en riktig rekyl och inte bara en kort paus i en upptrend.</div>
+        <div class="rule"><b>2. Köpsignal (grön pil ▲)</b>Första dagen därefter då både MLR-indikatorn och index stänger över sina respektive SMA10.</div>
         <div class="rule"><b>3. MLR under 40</b>Under rekylen ska MLR ha varit nere under 40. Vändningar från högre nivåer räknas inte som köpsignal.</div>
         <div class="rule"><b>4. Zoner</b>Extra starkt när MLR dessutom varit nere under 20 (köpzon) eller 10 (drömzon).</div>
         <div class="rule"><b>5. Medelvärden</b>Alla MA-linjer (MA10, MA20, MA50) är enkla glidande medelvärden (SMA), i linje med Fredriks eget upplägg (avgc10/avgc50).</div>
@@ -698,15 +698,15 @@
     var P = DATA[last - 1];
     var idxUp = idxClose > P.px[idx], mlrUp = L.mlr > P.mlr;
     var lage = idxAbove && mlrAbove
-      ? (idxUp && mlrUp ? "Båda över MA10 och vänder upp" : "Båda över MA10")
-      : idxAbove ? name + " över MA10, MLR under" : mlrAbove ? "MLR över MA10, " + name + " under" : "Båda under MA10";
+      ? (idxUp && mlrUp ? "Båda över SMA10 och vänder upp" : "Båda över SMA10")
+      : idxAbove ? name + " över SMA10, MLR under" : mlrAbove ? "MLR över SMA10, " + name + " under" : "Båda under SMA10";
     var loaded = L.ma10[idx] !== null && L.ma50[idx] !== null && L.ma10[idx] < L.ma50[idx];
     var sig = SIGNALS[idx].get(last);
     var html = "";
     html += '<span class="muted">' + esc(longDate(L.date)) + "</span>";
-    html += "<span><span class=\"muted\">MLR </span>" + fmt(L.mlr) + '<span class="muted"> · MA10 ' + fmt(mlrMA10) + " · " + (mlrAbove ? "över" : "under") + " med " + fmt(Math.abs(L.mlr - mlrMA10)) + "</span></span>";
-    html += "<span><span class=\"muted\">" + esc(name) + " </span>" + fmt(idxClose) + '<span class="muted"> · MA10 ' + fmt(idxMA10) + " · " + (idxAbove ? "över" : "under") + " med " + fmt(Math.abs(idxClose - idxMA10)) + "</span></span>";
-    html += loaded ? '<span class="loaded">Laddat läge: ' + esc(name) + " MA10 under MA50</span>" : '<span class="muted">' + esc(name) + " MA10 över MA50</span>";
+    html += "<span><span class=\"muted\">MLR </span>" + fmt(L.mlr) + '<span class="muted"> · SMA10 ' + fmt(mlrMA10) + " · " + (mlrAbove ? "över" : "under") + " med " + fmt(Math.abs(L.mlr - mlrMA10)) + "</span></span>";
+    html += "<span><span class=\"muted\">" + esc(name) + " </span>" + fmt(idxClose) + '<span class="muted"> · SMA10 ' + fmt(idxMA10) + " · " + (idxAbove ? "över" : "under") + " med " + fmt(Math.abs(idxClose - idxMA10)) + "</span></span>";
+    html += loaded ? '<span class="loaded">Laddat läge: ' + esc(name) + " SMA10 under SMA50</span>" : '<span class="muted">' + esc(name) + " SMA10 över SMA50</span>";
     html += '<span class="badge ' + (idxAbove && mlrAbove ? "ok" : "warn") + '">' + esc(lage) + "</span>";
     if (sig) {
       var deep = sig.min < 20;
@@ -814,7 +814,7 @@
     }
 
     var s = [];
-    s.push('<svg class="chart" id="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="MLR-indikatorn med MA10 överst, ' + esc(name) + ' med MA10, MA20 och MA50 under" style="cursor:' + (state.drag && state.drag.kind === "chart" && state.drag.mode === "pan" ? "grabbing" : "crosshair") + '">');
+    s.push('<svg class="chart" id="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="MLR-indikatorn med SMA10 överst, ' + esc(name) + ' med SMA10, SMA20 och SMA50 under" style="cursor:' + (state.drag && state.drag.kind === "chart" && state.drag.mode === "pan" ? "grabbing" : "crosshair") + '">');
     s.push('<defs><clipPath id="mlrClipTop"><rect x="' + x0 + '" y="' + (mlrY0 - 10) + '" width="' + (x1 - x0) + '" height="' + (mlrY1 - mlrY0 + 10) + '"/></clipPath>');
     s.push('<clipPath id="mlrClipBot"><rect x="' + x0 + '" y="' + (pxY0 - 10) + '" width="' + (x1 - x0) + '" height="' + (pxY1 - pxY0 + 10) + '"/></clipPath></defs>');
     xTicks.forEach(function (t) {
@@ -824,7 +824,7 @@
     s.push('<text x="' + x0 + '" y="18" fill="#1f2328" font-size="15" font-weight="600">Breadth indicator Nasdaq, SP500, NYSE (%&gt;ma200, bullish %, high-low %)</text>');
     s.push('<g font-size="12" fill="' + axisText + '">');
     s.push('<line x1="' + (x1 - 215) + '" x2="' + (x1 - 195) + '" y1="14" y2="14" stroke="' + blue + '" stroke-width="2.5"/><text x="' + (x1 - 190) + '" y="18">MLR Indicator</text>');
-    s.push('<line x1="' + (x1 - 80) + '" x2="' + (x1 - 60) + '" y1="14" y2="14" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x1 - 55) + '" y="18">MA10</text></g>');
+    s.push('<line x1="' + (x1 - 80) + '" x2="' + (x1 - 60) + '" y1="14" y2="14" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x1 - 55) + '" y="18">SMA10</text></g>');
     mlrTicks.forEach(function (v) {
       s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yMlr(v) + '" y2="' + yMlr(v) + '" stroke="' + grid + '" stroke-width="1"/>');
       s.push('<text x="' + (x1 + 10) + '" y="' + (yMlr(v) + 4) + '" fill="' + axisText + '" font-size="12">' + fmt(v, mlrDec) + "</text>");
@@ -853,10 +853,10 @@
     s.push('<text x="' + x0 + '" y="' + (pxY0 - 20) + '" fill="#1f2328" font-size="15" font-weight="600">' + esc(name) + "</text>");
     s.push('<g font-size="12" fill="' + axisText + '">');
     s.push('<line x1="' + (x0 + 170) + '" x2="' + (x0 + 190) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + blue + '" stroke-width="2.5"/><text x="' + (x0 + 195) + '" y="' + (pxY0 - 20) + '">Pris</text>');
-    s.push('<line x1="' + (x0 + 235) + '" x2="' + (x0 + 255) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maGreen + '" stroke-width="2.5"/><text x="' + (x0 + 260) + '" y="' + (pxY0 - 20) + '">MA10</text>');
-    s.push('<line x1="' + (x0 + 305) + '" x2="' + (x0 + 325) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x0 + 330) + '" y="' + (pxY0 - 20) + '">MA20</text>');
-    s.push('<line x1="' + (x0 + 375) + '" x2="' + (x0 + 395) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maRed + '" stroke-width="2.5"/><text x="' + (x0 + 400) + '" y="' + (pxY0 - 20) + '">MA50</text>');
-    s.push('<polygon points="' + (x0 + 450) + "," + (pxY0 - 19) + " " + (x0 + 456) + "," + (pxY0 - 30) + " " + (x0 + 462) + "," + (pxY0 - 19) + '" fill="' + sigGreen + '"/><text x="' + (x0 + 467) + '" y="' + (pxY0 - 20) + '">Köpsignal</text></g>');
+    s.push('<line x1="' + (x0 + 235) + '" x2="' + (x0 + 255) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maGreen + '" stroke-width="2.5"/><text x="' + (x0 + 260) + '" y="' + (pxY0 - 20) + '">SMA10</text>');
+    s.push('<line x1="' + (x0 + 312) + '" x2="' + (x0 + 332) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x0 + 337) + '" y="' + (pxY0 - 20) + '">SMA20</text>');
+    s.push('<line x1="' + (x0 + 389) + '" x2="' + (x0 + 409) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maRed + '" stroke-width="2.5"/><text x="' + (x0 + 414) + '" y="' + (pxY0 - 20) + '">SMA50</text>');
+    s.push('<polygon points="' + (x0 + 468) + "," + (pxY0 - 19) + " " + (x0 + 474) + "," + (pxY0 - 30) + " " + (x0 + 480) + "," + (pxY0 - 19) + '" fill="' + sigGreen + '"/><text x="' + (x0 + 485) + '" y="' + (pxY0 - 20) + '">Köpsignal</text></g>');
     pxTicks.forEach(function (v) {
       s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yPx(v) + '" y2="' + yPx(v) + '" stroke="' + grid + '" stroke-width="1"/>');
       s.push('<text x="' + (x1 + 10) + '" y="' + (yPx(v) + 4) + '" fill="' + axisText + '" font-size="12">' + fmt(v, pxDec) + "</text>");
@@ -932,18 +932,18 @@
       };
       var t = '<div class="tip" style="' + pos + '"><div style="font-weight:600;margin-bottom:4px">' + esc(tipDate(hv.date)) + "</div>";
       t += row("MLR Indicator", fmt(hv.mlr), blue);
-      t += row("MLR MA10", fmt(hv.mlrMA10), orange);
-      if (hv.mlrMA10 !== null) t += row("MLR − MA10", fmtSigned(hv.mlr - hv.mlrMA10) + (hv.mlr > hv.mlrMA10 ? " (över)" : hv.mlr < hv.mlrMA10 ? " (under)" : ""), null, true);
+      t += row("MLR SMA10", fmt(hv.mlrMA10), orange);
+      if (hv.mlrMA10 !== null) t += row("MLR − SMA10", fmtSigned(hv.mlr - hv.mlrMA10) + (hv.mlr > hv.mlrMA10 ? " (över)" : hv.mlr < hv.mlrMA10 ? " (under)" : ""), null, true);
       t += '<div style="height:4px"></div>';
       t += row(name, fmt(hv.px[idx]), blue);
-      t += row(name + " MA10", fmt(hv.ma10[idx]), maGreen);
-      if (hv.ma10[idx] !== null) t += row(name + " − MA10", fmtSigned(hv.px[idx] - hv.ma10[idx]) + (hv.px[idx] > hv.ma10[idx] ? " (över)" : " (under)"), null, true);
-      t += row(name + " MA20", fmt(hv.ma20[idx]), orange);
-      t += row(name + " MA50", fmt(hv.ma50[idx]), maRed);
+      t += row(name + " SMA10", fmt(hv.ma10[idx]), maGreen);
+      if (hv.ma10[idx] !== null) t += row(name + " − SMA10", fmtSigned(hv.px[idx] - hv.ma10[idx]) + (hv.px[idx] > hv.ma10[idx] ? " (över)" : " (under)"), null, true);
+      t += row(name + " SMA20", fmt(hv.ma20[idx]), orange);
+      t += row(name + " SMA50", fmt(hv.ma50[idx]), maRed);
       var sg2 = SIGNALS[idx].get(a0 + hover);
-      if (sg2) t += '<div style="margin-top:4px;font-weight:600">' + (sg2.min < 20 ? "▲ Köpsignal (MLR &lt; 20)" : "▲ Köpsignal (MA10 &lt; MA50, MLR &lt; 40)") + "</div>";
+      if (sg2) t += '<div style="margin-top:4px;font-weight:600">' + (sg2.min < 20 ? "▲ Köpsignal (MLR &lt; 20)" : "▲ Köpsignal (SMA10 &lt; SMA50, MLR &lt; 40)") + "</div>";
       var both = hv.ma10[idx] !== null && hv.mlrMA10 !== null && hv.px[idx] > hv.ma10[idx] && hv.mlr > hv.mlrMA10;
-      t += '<div style="margin-top:4px" class="muted">' + (both ? "Båda över sin MA10" : "Inte båda över sin MA10") + "</div></div>";
+      t += '<div style="margin-top:4px" class="muted">' + (both ? "Båda över sin SMA10" : "Inte båda över sin SMA10") + "</div></div>";
       s.push(t);
     }
     document.getElementById("chartbox").innerHTML = s.join("");
@@ -992,16 +992,16 @@
     var tri = function (deep, text) { return '<div class="lg"><span class="tri' + (deep ? " deep" : "") + '"></span><span>' + text + "</span></div>"; };
     var h = "<div><h3>Övre grafen (MLR-indikatorn)</h3>";
     h += line(blue, "Blå linje = MLR-indikatorn (medelvärdet av 9 marknadsbreddsindikatorer, summan delat på 9)");
-    h += line(orange, "Orange linje = MLR:s egen MA10");
+    h += line(orange, "Orange linje = MLR:s egen SMA10 (10-dagars enkelt glidande medelvärde)");
     h += line("#22c55e", "Grön linje vid 20: köpzon / översålt läge (Fredrik vill helst börja köpa under 20)");
     h += line("#15803d", "Mörkgrön linje vid 10: drömzon / extremt översålt (\"helst under 10\")");
-    h += tri(false, "Grön pil (▲) = köpsignal: första dagen både MLR och " + esc(name) + " stänger över sina MA10, efter en rekyl där indexets MA10 fallit under MA50 och MLR varit under 40. Pilen sitter på samma dag i båda graferna");
+    h += tri(false, "Grön pil (▲) = köpsignal: första dagen både MLR och " + esc(name) + " stänger över sina SMA10, efter en rekyl där indexets SMA10 fallit under SMA50 och MLR varit under 40. Pilen sitter på samma dag i båda graferna");
     h += tri(true, "Mörkgrön pil med ring och \"&lt;20\" = köpsignal där MLR dessutom varit under 20 i rekylen");
     h += "</div><div><h3>Undre grafen (Marknaden)</h3>";
     h += line(blue, "Blå linje = stängningskurs (" + esc(name) + (idx === "COMPQ" ? ", standard" : "") + ")");
-    h += line(maGreen, "Grön linje = 10-dagars glidande medelvärde (MA10)");
-    h += line(orange, "Orange linje = 20-dagars glidande medelvärde (MA20)");
-    h += line(maRed, "Röd linje = 50-dagars glidande medelvärde (MA50)");
+    h += line(maGreen, "Grön linje = 10-dagars enkelt glidande medelvärde (SMA10)");
+    h += line(orange, "Orange linje = 20-dagars enkelt glidande medelvärde (SMA20)");
+    h += line(maRed, "Röd linje = 50-dagars enkelt glidande medelvärde (SMA50)");
     h += "</div>";
     document.getElementById("legend").innerHTML = h;
   }
