@@ -534,7 +534,7 @@
   var MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
   var WD = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"];
   var IDX_NAME = { COMPQ: "Nasdaq Composite", SPY: "SPY", QQQ: "QQQ" };
-  var blue = "#1f5fbf", orange = "#f08a1d", gray = "#8a8f98", green = "#3aa655", yellow = "#ca8a04";
+  var blue = "#1f5fbf", orange = "#f08a1d", gray = "#8a8f98", green = "#3aa655", yellow = "#ca8a04"; var maGreen = "#16a34a", maRed = "#dc2626";
   var sigGreen = "#16a34a", sigDeep = "#14532d";
   var grid = "#e5e7eb", axisText = "#6b7280", axisLine = "#d1d5db", tertiary = "#9ca3af";
 
@@ -853,18 +853,18 @@
     s.push('<text x="' + x0 + '" y="' + (pxY0 - 20) + '" fill="#1f2328" font-size="15" font-weight="600">' + esc(name) + "</text>");
     s.push('<g font-size="12" fill="' + axisText + '">');
     s.push('<line x1="' + (x0 + 170) + '" x2="' + (x0 + 190) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + blue + '" stroke-width="2.5"/><text x="' + (x0 + 195) + '" y="' + (pxY0 - 20) + '">Pris</text>');
-    s.push('<line x1="' + (x0 + 235) + '" x2="' + (x0 + 255) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x0 + 260) + '" y="' + (pxY0 - 20) + '">MA10</text>');
-    s.push('<line x1="' + (x0 + 305) + '" x2="' + (x0 + 325) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + gray + '" stroke-width="2.5"/><text x="' + (x0 + 330) + '" y="' + (pxY0 - 20) + '">MA20</text>');
-    s.push('<line x1="' + (x0 + 375) + '" x2="' + (x0 + 395) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + yellow + '" stroke-width="2.5"/><text x="' + (x0 + 400) + '" y="' + (pxY0 - 20) + '">MA50</text>');
+    s.push('<line x1="' + (x0 + 235) + '" x2="' + (x0 + 255) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maGreen + '" stroke-width="2.5"/><text x="' + (x0 + 260) + '" y="' + (pxY0 - 20) + '">MA10</text>');
+    s.push('<line x1="' + (x0 + 305) + '" x2="' + (x0 + 325) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + orange + '" stroke-width="2.5"/><text x="' + (x0 + 330) + '" y="' + (pxY0 - 20) + '">MA20</text>');
+    s.push('<line x1="' + (x0 + 375) + '" x2="' + (x0 + 395) + '" y1="' + (pxY0 - 24) + '" y2="' + (pxY0 - 24) + '" stroke="' + maRed + '" stroke-width="2.5"/><text x="' + (x0 + 400) + '" y="' + (pxY0 - 20) + '">MA50</text>');
     s.push('<polygon points="' + (x0 + 450) + "," + (pxY0 - 19) + " " + (x0 + 456) + "," + (pxY0 - 30) + " " + (x0 + 462) + "," + (pxY0 - 19) + '" fill="' + sigGreen + '"/><text x="' + (x0 + 467) + '" y="' + (pxY0 - 20) + '">Köpsignal</text></g>');
     pxTicks.forEach(function (v) {
       s.push('<line x1="' + x0 + '" x2="' + x1 + '" y1="' + yPx(v) + '" y2="' + yPx(v) + '" stroke="' + grid + '" stroke-width="1"/>');
       s.push('<text x="' + (x1 + 10) + '" y="' + (yPx(v) + 4) + '" fill="' + axisText + '" font-size="12">' + fmt(v, pxDec) + "</text>");
     });
     s.push('<g clip-path="url(#mlrClipBot)">');
-    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma50[idx]; }), yPx) + '" fill="none" stroke="' + yellow + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
-    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma20[idx]; }), yPx) + '" fill="none" stroke="' + gray + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
-    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma10[idx]; }), yPx) + '" fill="none" stroke="' + orange + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma50[idx]; }), yPx) + '" fill="none" stroke="' + maRed + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma20[idx]; }), yPx) + '" fill="none" stroke="' + orange + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
+    s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.ma10[idx]; }), yPx) + '" fill="none" stroke="' + maGreen + '" stroke-width="' + (tight ? 2 : 1.6) + '"/>');
     s.push('<path d="' + pathOf(xs, view.map(function (r) { return r.px[idx]; }), yPx) + '" fill="none" stroke="' + blue + '" stroke-width="' + (tight ? 2.2 : 1.8) + '"/>');
     s.push(dots(view.map(function (r) { return r.px[idx]; }), yPx, blue));
     s.push("</g>");
@@ -936,10 +936,10 @@
       if (hv.mlrMA10 !== null) t += row("MLR − MA10", fmtSigned(hv.mlr - hv.mlrMA10) + (hv.mlr > hv.mlrMA10 ? " (över)" : hv.mlr < hv.mlrMA10 ? " (under)" : ""), null, true);
       t += '<div style="height:4px"></div>';
       t += row(name, fmt(hv.px[idx]), blue);
-      t += row(name + " MA10", fmt(hv.ma10[idx]), orange);
+      t += row(name + " MA10", fmt(hv.ma10[idx]), maGreen);
       if (hv.ma10[idx] !== null) t += row(name + " − MA10", fmtSigned(hv.px[idx] - hv.ma10[idx]) + (hv.px[idx] > hv.ma10[idx] ? " (över)" : " (under)"), null, true);
-      t += row(name + " MA20", fmt(hv.ma20[idx]), gray);
-      t += row(name + " MA50", fmt(hv.ma50[idx]), yellow);
+      t += row(name + " MA20", fmt(hv.ma20[idx]), orange);
+      t += row(name + " MA50", fmt(hv.ma50[idx]), maRed);
       var sg2 = SIGNALS[idx].get(a0 + hover);
       if (sg2) t += '<div style="margin-top:4px;font-weight:600">' + (sg2.min < 20 ? "▲ Köpsignal (MLR &lt; 20)" : "▲ Köpsignal (MA10 &lt; MA50, MLR &lt; 40)") + "</div>";
       var both = hv.ma10[idx] !== null && hv.mlrMA10 !== null && hv.px[idx] > hv.ma10[idx] && hv.mlr > hv.mlrMA10;
@@ -999,9 +999,9 @@
     h += tri(true, "Mörkgrön pil med ring och \"&lt;20\" = köpsignal där MLR dessutom varit under 20 i rekylen");
     h += "</div><div><h3>Undre grafen (Marknaden)</h3>";
     h += line(blue, "Blå linje = stängningskurs (" + esc(name) + (idx === "COMPQ" ? ", standard" : "") + ")");
-    h += line(orange, "Orange linje = 10-dagars glidande medelvärde (MA10)");
-    h += line(gray, "Grå linje = 20-dagars glidande medelvärde (MA20)");
-    h += line(yellow, "Gul linje = 50-dagars glidande medelvärde (MA50)");
+    h += line(maGreen, "Grön linje = 10-dagars glidande medelvärde (MA10)");
+    h += line(orange, "Orange linje = 20-dagars glidande medelvärde (MA20)");
+    h += line(maRed, "Röd linje = 50-dagars glidande medelvärde (MA50)");
     h += "</div>";
     document.getElementById("legend").innerHTML = h;
   }
