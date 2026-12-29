@@ -459,6 +459,7 @@
 
       <h4>Tillägg — Landry vs TV-version (med och utan DBPG)</h4>
       <p>Jämförelse mellan Dave Landrys originalregler och TradingView-versionens justerade säljlogik. Lång historik = syntetisk 2× på SPY. Kort period = faktisk DBPG.</p>
+      <p class="fn">Rättat 29 dec 2026: tidigare DBPG-siffror räknade handeln till Xetras stängning samma dag som signalen, vilket inte går att göra. Nu räknat med handel vid Xetra-öppningen 09:00 dagen efter, på riktiga DBPG-kurser i euro (utan courtage och skatt).</p>
       <div class="table-scroll">
         <table>
           <thead><tr><th>Period / Produkt</th><th>Version</th><th class="num">CAGR</th><th class="num">MaxDD</th><th class="num">Tid i markn.</th><th class="num">Slutvärde</th></tr></thead>
@@ -466,33 +467,33 @@
             <tr><td class="grp" rowspan="3">Lång historik (syntetisk 2×)<br>1994–2026</td><td>Landry</td><td class="num"><b>18,0 %</b></td><td class="num">–42,5 %</td><td class="num">78 %</td><td class="num">238×</td></tr>
             <tr><td>TV-version</td><td class="num">16,1 %</td><td class="num">–49,9 %</td><td class="num">72 %</td><td class="num">139×</td></tr>
             <tr><td>B&amp;H SPY</td><td class="num">10,6 %</td><td class="num">–54,6 %</td><td class="num">100 %</td><td class="num">27,9×</td></tr>
-            <tr><td class="grp" rowspan="4">Faktisk DBPG<br>2011–2026</td><td>Landry</td><td class="num">24,0 %</td><td class="num">–37,2 %</td><td class="num">85 %</td><td class="num">30,4×</td></tr>
-            <tr><td>TV-version</td><td class="num"><b>26,2 %</b></td><td class="num">–37,2 %</td><td class="num">80 %</td><td class="num">39,8×</td></tr>
-            <tr><td>B&amp;H DBPG</td><td class="num">22,7 %</td><td class="num">–53,0 %</td><td class="num">100 %</td><td class="num">25,5×</td></tr>
-            <tr><td>B&amp;H SPY</td><td class="num">13,7 %</td><td class="num">–31,8 %</td><td class="num">100 %</td><td class="num">7,6×</td></tr>
+            <tr><td class="grp" rowspan="4">Faktisk DBPG (EUR)<br>2011–2026</td><td>Landry</td><td class="num">16,3 %</td><td class="num">–41,8 %</td><td class="num">85 %</td><td class="num">11,1×</td></tr>
+            <tr><td>TV-version</td><td class="num"><b>16,7 %</b></td><td class="num">–29,9 %</td><td class="num">81 %</td><td class="num">11,8×</td></tr>
+            <tr><td>B&amp;H DBPG</td><td class="num">23,2 %</td><td class="num">–59,3 %</td><td class="num">100 %</td><td class="num">28,0×</td></tr>
+            <tr><td>B&amp;H SPY (EUR)</td><td class="num">15,2 %</td><td class="num">–33,1 %</td><td class="num">100 %</td><td class="num">9,7×</td></tr>
           </tbody>
         </table>
       </div>
-      <p>På lång historik är Landry starkast. På DBPG-perioden är TV-versionen starkast. Båda slår ren buy-and-hold av DBPG i drawdown.</p>
+      <p>På lång historik är Landry starkast. På DBPG-perioden ger buy-and-hold av DBPG högst CAGR; av de två TFM-versionerna är TV-versionen starkast. Båda slår ren buy-and-hold av DBPG i drawdown.</p>
 
       <h5>TFM + DBPG (2×) — kortare period (DBPG:s livstid, ca 2010–2026)</h5>
-      <p>TFM + DBPG (2×): 24,0 % CAGR / −37,2 % Max DD (tid i marknaden ~85 %)<br>Buy &amp; Hold DBPG: 22,7 % / −53,0 %<br>Buy &amp; Hold SPY: 14,5 % / −28,6 %</p>
+      <p>TFM + DBPG (2×): 16,7 % CAGR / −41,8 % Max DD (tid i marknaden ~85 %)<br>Buy &amp; Hold DBPG: 23,1 % / −59,3 %<br>Buy &amp; Hold SPY (EUR): 15,1 % / −33,1 %</p>
 
       <h4>Del B — DBPG (2×) &amp; 2× LRS med SMA 200 / SMA 220 (handel nästa dag)</h4>
       <div class="table-scroll">
         <table>
           <thead><tr><th>Strategi &amp; period</th><th class="num">CAGR</th><th class="num">Max DD</th><th class="num">Kontrollräkning</th></tr></thead>
           <tbody>
-            <tr><td>DBPG (2×), signal SPY SMA 200 (mars 2010 – nov 2026)</td><td class="num">24,9 %</td><td class="num">−38,2 %</td><td class="num">23,7 % / −38,6 %</td></tr>
-            <tr><td>DBPG (2×), signal SPY SMA 220 (mars 2010 – nov 2026)</td><td class="num">24,9 %</td><td class="num">−37,2 %</td><td class="num">Ej separat körd*</td></tr>
-            <tr><td>DBPG Köp &amp; behåll (mars 2010 – nov 2026)</td><td class="num">21,6 %</td><td class="num">−59,3 %</td><td class="num">—</td></tr>
+            <tr><td>DBPG (2×), signal SPY SMA 200 (mars 2010 – nov 2026)</td><td class="num">15,9 %</td><td class="num">−36,0 %</td><td class="num">14,5 % / −36,8 %*</td></tr>
+            <tr><td>DBPG (2×), signal SPY SMA 220 (mars 2010 – nov 2026)</td><td class="num">13,9 %</td><td class="num">−46,0 %</td><td class="num">13,9 % / −41,6 %*</td></tr>
+            <tr><td>DBPG Köp &amp; behåll (mars 2010 – nov 2026)</td><td class="num">23,1 %</td><td class="num">−59,3 %</td><td class="num">—</td></tr>
             <tr><td>2× LRS, signal SPY SMA 200, nästa dag (1993 – nov 2026)</td><td class="num">15,3 %</td><td class="num">−48,7 %</td><td class="num">15,3 % / −48,8 %</td></tr>
             <tr><td>2× LRS, signal SPY SMA 220, nästa dag (1993 – nov 2026)</td><td class="num">15,6 %</td><td class="num">−39,6 %</td><td class="num">15,6 % / −39,7 %</td></tr>
             <tr><td>SPY Köp &amp; behåll 1× (1993 – nov 2026)</td><td class="num">10,7 %</td><td class="num">−55,2 %</td><td class="num">10,7 % / −55,2 %</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="fn">* Kontrollen i underlaget bekräftade 2× LRS SMA 220 över 1993–2026 exakt. För DBPG 2010–2026 gav kontrollen med riktiga kurser 23,7 % / −38,6 % på SMA 200.</p>
+      <p class="fn">* Kontrollen i underlaget bekräftade 2× LRS SMA 220 över 1993–2026 exakt. För DBPG 2010–2026 använder kontrollen riktiga kurser i euro och handel vid Xetras stängning dagen efter signalen.</p>
 
       <h3>2. Snabb checklista — din veckovisa &amp; dagliga rutin</h3>
       <div class="routine">
