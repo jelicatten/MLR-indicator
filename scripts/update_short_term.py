@@ -1052,7 +1052,7 @@ def main():
     log(f"Senaste dag {L['date']}: SPY {L['spy_close']} · SPY RSI(3) {L['spy_rsi3']} · "
         f"NDFD {L['ndfd']} % ({L['ndfd_n']}/{ndx_total}) · S5FD {L['s5fd']} % ({L['s5fd_n']}/{spx_total}) · "
         f"signaler: {', '.join(L['triggers']) or 'inga'}")
-    log(f"Historik: {len(history)} dagar, {history[0]['date']} – {history[-1]['date']}. {"Oförändrad" if unchanged else "Skrev"} {args.out}.")
+    log(f"Historik: {len(history)} dagar, {history[0]['date']} – {history[-1]['date']}. {'Oförändrad' if unchanged else 'Skrev'} {args.out}.")
 
     if args.no_notify:
         log("Notiser avstängda (--no-notify).")
