@@ -862,7 +862,7 @@ def _session_closed(day, now):
     return us_session.today_bar_complete(now)
 
 
-def compute_tfm_weekly(now=None):
+def compute_tfm_weekly(now=None, original=False):
     now = now or dt.datetime.now(NY)
     d = _spy_ohlc_daily()
     # Ta bort dagens rad om sessionen inte har stängt (kvällskörningen sker 15:35 ET).
@@ -908,11 +908,31 @@ def compute_tfm_weekly(now=None):
     w["ll"] = w["low"] > w["sma50"]
     w["buy"] = w["ll"] & w["ll"].shift(1, fill_value=False).astype(bool) & (w["close"] >= 0.90 * w["hi50"])
     w["sell"] = (w["close"] < w["sma50"]) & ((w["close"] < 0.90 * w["hi50"]) | (w["sma50"] > 0.90 * w["hi50"]))
+    if original:
+        # Dave Landrys originalregler: sälj bara när båda villkoren gäller.
+        w["sell"] = (w["close"] <= w["hi50"] * (1 - 0.10)) & (w["close"] < w["sma50"])
 
     state = None
     switches = []
     states = []
+    in_position = False
     for _, r in w.iterrows():
+        if original:
+            # Samma tillståndsmaskin som Pine-skriptet: börja ute, köp/sälj bara vid omslag.
+            buy_signal = bool(r["buy"]) and not in_position
+            sell_signal = bool(r["sell"]) and in_position
+            if buy_signal:
+                in_position = True
+                switches.append({"date": r["last_day"].date().isoformat(), "from": "OUT", "to": "IN"})
+            if sell_signal:
+                in_position = False
+                switches.append({"date": r["last_day"].date().isoformat(), "from": "IN", "to": "OUT"})
+            if pd.isna(r["sma50"]):
+                states.append(None)
+                continue
+            state = "IN" if in_position else "OUT"
+            states.append(state)
+            continue
         if pd.isna(r["sma50"]):
             states.append(None)
             continue
@@ -944,7 +964,8 @@ def compute_tfm_weekly(now=None):
             "state": r["state"],
         })
     return {
-        "strategy": "TFM 10 % (1,50×), veckostängning på SPY",
+        "strategy": ("Weekly Original Landry TFM (1,50×), veckostängning på SPY" if original
+                     else "TFM 10 % (1,50×), veckostängning på SPY"),
         "source": "Yahoo Finance dagliga SPY-kurser (OHLC, ej utdelningsjusterade), sammanslagna till veckor måndag–fredag",
         "week_end": end.isoformat(),
         "week_friday": fri.isoformat(),
@@ -970,6 +991,11 @@ def compute_tfm_weekly(now=None):
         "incomplete_week_skipped": dropped_week,
         "recent_weeks": series,
     }
+
+
+def compute_tfm_original_weekly(now=None):
+    """Weekly Original Landry TFM: samma veckostaplar och avslutade veckor som compute_tfm_weekly."""
+    return compute_tfm_weekly(now=now, original=True)
 
 
 def main():
@@ -1034,6 +1060,16 @@ def main():
         if existing and existing.get("spy_tfm_weekly"):
             out["spy_tfm_weekly"] = existing["spy_tfm_weekly"]
             log("Behåller tidigare sparad spy_tfm_weekly.")
+    try:
+        out["spy_tfm_original_weekly"] = compute_tfm_original_weekly()
+        t = out["spy_tfm_original_weekly"]
+        log(f"Weekly Original Landry TFM: vecka t.o.m. {t['week_end']}: stängning {t['weekly_close']} · "
+            f"50v SMA {t['sma50w']} · 50v högsta {t['hi50w']} · läge {t['state']} · senaste omslag {t['last_switch']}")
+    except Exception as e:
+        log(f"Weekly Original Landry TFM kunde inte beräknas ({e}).")
+        if existing and existing.get("spy_tfm_original_weekly"):
+            out["spy_tfm_original_weekly"] = existing["spy_tfm_original_weekly"]
+            log("Behåller tidigare sparad spy_tfm_original_weekly.")
     unchanged = False
     if existing:
         def strip(d):

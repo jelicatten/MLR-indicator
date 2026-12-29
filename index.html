@@ -147,7 +147,7 @@
 
   /* SPY-fliken */
   /* SPY-fliken: två statusrutor sida vid sida */
-  .spy-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 22px; align-items: stretch; }
+  .spy-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 22px; align-items: stretch; }
   .spy-cards .spy-status { margin-top: 0; display: flex; flex-direction: column; }
   .spy-card-title { margin: 0 0 10px; font-size: 16px; font-weight: 650; color: var(--text); letter-spacing: -0.005em; }
   .spy-cards .spy-metrics { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
@@ -388,15 +388,23 @@
         <p class="spy-cross" id="spyCross" hidden></p>
       </div>
       <div id="spyTfm" class="spy-status" aria-live="polite">
-        <p class="spy-card-title">Weekly TFM Strategi — 1,5×</p>
+        <p class="spy-card-title">Weekly Lånad TFM — 1,5×</p>
         <div><span class="spy-pill" id="tfmPill">Laddar …</span></div>
         <p class="spy-lead" id="tfmLead">Hämtar SPY:s senaste veckostängning, 50-veckors SMA och TFM-läget.</p>
         <div class="spy-metrics" id="tfmMetrics" hidden></div>
         <p class="spy-cross" id="tfmSwitch" hidden></p>
       </div>
+      <div id="spyTfmOriginal" class="spy-status" aria-live="polite">
+        <p class="spy-card-title">Weekly Original Landry TFM — 1,5×</p>
+        <div><span class="spy-pill" id="tfmOriginalPill">Laddar …</span></div>
+        <p class="spy-lead" id="tfmOriginalLead">Hämtar SPY:s senaste veckostängning, 50-veckors SMA och TFM-läget.</p>
+        <div class="spy-metrics" id="tfmOriginalMetrics" hidden></div>
+        <p class="spy-cross" id="tfmOriginalSwitch" hidden></p>
+      </div>
     </div>
     <div id="spyError" class="error" hidden></div>
     <div id="tfmError" class="error" hidden></div>
+    <div id="tfmOriginalError" class="error" hidden></div>
     <section>
       <h2>Daglig strategi — DBPG 2× (SMA 220)</h2>
       <div class="spy-check">
@@ -412,6 +420,15 @@
         <p style="margin:6px 0 8px 0;">Bygger på Dave S. Landrys <em>TFM 10% System</em> via TradingView-indikatorn ”Trend Following Moron TFM 10% System” av <code>starshiptrade</code> (Weekly på SPY, 50-veckors SMA, 10 %). Signaler utvärderas endast på fredagens veckostängning — du kan följa indikatorns gröna (Buy) och röda (Sell) rutor direkt i grafen.</p>
         <p style="margin:0 0 6px 0;"><b>KÖP (grön Buy-ruta):</b> Två veckostaplar i rad med lägsta kurs (low) helt över 50-veckors SMA (<em>Landry Light</em>) <b>OCH</b> veckostängning inom 10 % från de senaste 50 veckornas högsta stängning.</p>
         <p style="margin:0 0 8px 0;"><b>SÄLJ (röd Sell-ruta):</b> Veckostängning under 50-veckors SMA <b>OCH</b> mer än 10 % under de senaste 50 veckornas högsta stängning <em>(ligger 50-veckors SMA ovanför −10 %-nivån räcker stängning under 50-veckors SMA)</em>.</p>
+        <p style="margin:0;"><b>Hur du skapar 1,50× utan kreditlån:</b> Köp 50 % i en 1× S&amp;P 500 UCITS ETF (t.ex. SXR8 / CSPX) och 50 % i DBPG (2×). Det ger 1,50× exponering medan signalen är inne; vid säljsignal säljs båda till kontanter. Handel läggs måndag morgon vid Xetra-öppning (kl. 09:00) efter bekräftad fredagssignal.</p>
+      </div>
+    </section>
+    <section>
+      <h2>Weekly Original Landry TFM (1,50× hävstång)</h2>
+      <div class="spy-check">
+        <p style="margin:0 0 8px 0;">Källa: Dave Landry, <a href="https://www.davelandry.com/random-thoughts-the-trend-following-moron-tfm-10-system-explained/">davelandry.com</a>. Signaler utvärderas endast på fredagens veckostängning.</p>
+        <p style="margin:0 0 6px 0;"><b>KÖP:</b> Två veckostaplar i rad med veckans lägsta kurs över 50-veckors SMA (<em>Landry Light</em>) och veckostängning inom 10 % från 50-veckors högsta stängning.</p>
+        <p style="margin:0 0 8px 0;"><b>SÄLJ:</b> Veckostängning 10 % eller mer under 50-veckors högsta stängning <b>OCH</b> under 50-veckors SMA.</p>
         <p style="margin:0;"><b>Hur du skapar 1,50× utan kreditlån:</b> Köp 50 % i en 1× S&amp;P 500 UCITS ETF (t.ex. SXR8 / CSPX) och 50 % i DBPG (2×). Det ger 1,50× exponering medan signalen är inne; vid säljsignal säljs båda till kontanter. Handel läggs måndag morgon vid Xetra-öppning (kl. 09:00) efter bekräftad fredagssignal.</p>
       </div>
     </section>
@@ -1823,6 +1840,59 @@
       el.textContent = "Kunde inte hämta Weekly TFM-status (" + err.message + ").";
       document.getElementById("tfmPill").textContent = "Status saknas";
       document.getElementById("tfmLead").textContent = "";
+    });
+
+  function renderTfmOriginal(t) {
+    if (!t || !t.week_end || !t.state) throw new Error("TFM-data saknas");
+    var active = t.state === "IN";
+    var box = document.getElementById("spyTfmOriginal");
+    box.classList.remove("on", "off");
+    box.classList.add(active ? "on" : "off");
+    document.getElementById("tfmOriginalPill").textContent = active ? "AKTIV — 1,50×" : "UTE — Kontanter";
+    document.getElementById("tfmOriginalLead").textContent = active
+      ? "TFM 10 % är inne: 50 % 1× + 50 % DBPG (1,50×)."
+      : "TFM 10 % är ute: ligg i 100 % kontanter.";
+
+    var wd = WD[new Date(Date.UTC(+t.week_end.slice(0, 4), +t.week_end.slice(5, 7) - 1, +t.week_end.slice(8, 10))).getUTCDay()];
+    var closeDetail = wd + " " + dateLabel(t.week_end);
+    if (t.week_ended_early) closeDetail += " (fredag stängd)";
+
+    var ds = t.pct_vs_sma50w;
+    var smaDetail = (ds > 0 ? "+" : ds < 0 ? "−" : "") + fmt(Math.abs(ds), 1) + " % " +
+      (ds > 0 ? "över 50v SMA" : ds < 0 ? "under 50v SMA" : "från 50v SMA");
+    var dh = t.pct_from_hi50w;
+    var hiText = (dh < 0 ? "−" : dh > 0 ? "+" : "") + fmt(Math.abs(dh), 1) + " %";
+    var hiDetail = (t.within_10pct ? "inom 10 %" : "mer än 10 % under") + " · högsta " + fmt(t.hi50w, 2) + " USD";
+
+    document.getElementById("tfmOriginalMetrics").hidden = false;
+    document.getElementById("tfmOriginalMetrics").innerHTML =
+      metric("Veckostängning", fmt(t.weekly_close, 2) + " USD", closeDetail) +
+      metric("50v SMA", fmt(t.sma50w, 2) + " USD", smaDetail) +
+      metric("Avstånd från 50v högsta", hiText, hiDetail) +
+      metric("Lägsta kurs i veckan", fmt(t.weekly_low, 2) + " USD",
+        t.landry_light ? "över 50v SMA (Landry Light)" : "inte helt över 50v SMA");
+
+    var sw = document.getElementById("tfmOriginalSwitch");
+    sw.hidden = false;
+    if (t.last_switch && t.last_switch.date) {
+      sw.textContent = "Senaste omslag: " + (t.last_switch.to === "IN" ? "köp" : "sälj") + " vid veckostängning " +
+        dateLabel(t.last_switch.date) + " (" + (t.last_switch.to === "IN" ? "till AKTIV" : "till UTE") + ")";
+    } else {
+      sw.textContent = "Senaste omslag: inget omslag i den sparade historiken.";
+    }
+    window.__tfmOriginalReady = true;
+    window.__tfmOriginalDebug = t;
+  }
+
+  fetch("data/short_term_signals.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (json) { renderTfmOriginal(json.spy_tfm_original_weekly); })
+    .catch(function (err) {
+      var el = document.getElementById("tfmOriginalError");
+      el.hidden = false;
+      el.textContent = "Kunde inte hämta Weekly Original Landry TFM-status (" + err.message + ").";
+      document.getElementById("tfmOriginalPill").textContent = "Status saknas";
+      document.getElementById("tfmOriginalLead").textContent = "";
     });
 
   fetch("data/mlr_dashboard_data.json", { cache: "no-store" })
