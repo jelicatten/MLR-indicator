@@ -12,9 +12,18 @@ TLS-fingeravtryck). Skicka INTE med egen User-Agent, då svarar CloudFront 404.
 Beräknar MLR = snittet av de 9, samt SMA10/20/21/50, och skriver
 data/mlr_dashboard_data.json (samma format som den befintliga dashboarden).
 
+Bara avslutade sessioner används: staplar efter senaste avslutade
+USA-session (dagens stapel före 16:30 New York-tid) tas bort.
+
+Om symbolerna har olika senaste datum (t.ex. hi-lo-symbolerna som
+StockCharts ibland uppdaterar senare) används det senaste datum som ALLA
+symboler har. Är det gemensamma datumet mer än 3 handelsdagar äldre än
+senaste avslutade session avslutas körningen med felkod.
+
 Avslutar med felkod (och skriver INTE över befintlig data) om någon symbol
-saknas, om symbolerna inte har samma senaste datum, om historiken blivit
-kortare eller om senaste stängning är orimligt gammal.
+saknas, om historiken blivit kortare eller om senaste stängning är orimligt
+gammal. Är datan redan publicerad för senaste gemensamma datum skrivs
+ingen ny fil (omkörningar gör ingenting).
 
 Användning:
     python scripts/update_mlr.py                 # uppdaterar data/mlr_dashboard_data.json
@@ -31,6 +40,9 @@ from zoneinfo import ZoneInfo
 
 from curl_cffi import requests as browser_requests
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import us_session  # noqa: E402
+
 SYMBOLS = [
     "$NAA200R", "$SPXA200R", "$NYA200R",
     "$BPCOMPQ", "$BPSPX", "$BPNYA",
@@ -43,6 +55,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_OUT = os.path.normpath(os.path.join(HERE, "..", "data", "mlr_dashboard_data.json"))
 NY = ZoneInfo("America/New_York")
 MAX_AGE_DAYS = 6  # långhelger (t.ex. jul/nyår + helg) ger som mest ~4 dagar
+MAX_LAG_TRADING_DAYS = 3  # gemensamt datum får vara högst så här många handelsdagar efter senaste avslutade session
 
 
 def fail(msg, code=2):
@@ -119,10 +132,21 @@ def main():
     if errors:
         fail("kunde inte hämta alla symboler från StockCharts:\n  " + "\n  ".join(errors))
 
+    now_ny = dt.datetime.now(NY)
+    cutoff = us_session.last_allowed_date(now_ny)
+    for sym in list(data):
+        incomplete = sorted(d for d in data[sym] if d > cutoff)
+        if incomplete:
+            print(f"  {sym:<10} tar bort ej avslutad stapel: " + ", ".join(d.isoformat() for d in incomplete)
+                  + f" (kl. {now_ny:%H:%M} New York)")
+            data[sym] = {d: v for d, v in data[sym].items() if d <= cutoff}
+        if not data[sym]:
+            fail(f"{sym}: inga avslutade staplar kvar efter filtrering")
+
     last_dates = {k: max(v) for k, v in data.items()}
     if len(set(last_dates.values())) != 1:
-        fail("symbolerna har olika senaste datum (någon symbol är försenad): "
-             + json.dumps({k: v.isoformat() for k, v in last_dates.items()}))
+        print("OBS: symbolerna har olika senaste datum (någon symbol är försenad) – använder senaste datum "
+              "som alla symboler har: " + json.dumps({k: v.isoformat() for k, v in last_dates.items()}))
 
     common = sorted(set.intersection(*(set(v) for v in data.values())))
     union = sorted(set.union(*(set(v) for v in data.values())))
@@ -131,15 +155,17 @@ def main():
         fail(f"bara {len(common)} gemensamma handelsdagar, för lite för MA50", 3)
 
     latest = common[-1]
-    now_ny = dt.datetime.now(NY)
     age = (now_ny.date() - latest).days
     if age > MAX_AGE_DAYS:
         fail(f"senaste gemensamma stängning {latest.isoformat()} är {age} dagar gammal – datan verkar inaktuell", 4)
-    exp = expected_latest(now_ny)
+    exp = us_session.last_completed_session(now_ny)
+    lag = us_session.trading_days_between(latest, exp)
     if latest < exp:
-        # Inte nödvändigtvis fel (helgdag på börsen), men värt att synas i loggen.
-        print(f"OBS: senaste stängning {latest.isoformat()} är tidigare än förväntat {exp.isoformat()} "
-              f"(kan vara en börshelgdag).")
+        print(f"OBS: senaste gemensamma stängning {latest.isoformat()} är tidigare än senaste avslutade "
+              f"session {exp.isoformat()} ({lag} handelsdagar efter).")
+    if lag > MAX_LAG_TRADING_DAYS:
+        fail(f"senaste gemensamma stängning {latest.isoformat()} är {lag} handelsdagar efter senaste "
+             f"avslutade session {exp.isoformat()} – datan verkar inaktuell", 4)
 
     prev = None
     if os.path.exists(a.out):
@@ -151,7 +177,9 @@ def main():
     if prev and not a.allow_older:
         prev_latest = prev.get("latest_close")
         if prev_latest and latest.isoformat() < prev_latest:
-            fail(f"ny data slutar {latest.isoformat()} men befintlig data slutar {prev_latest}; skriver inte över", 5)
+            print(f"Ny data slutar {latest.isoformat()} men befintlig data slutar {prev_latest} "
+                  "(någon symbol släpar efter). Behåller befintlig data.")
+            return
         prev_days = prev.get("common_days") or len(prev.get("rows", []))
         if prev_days and len(common) < prev_days - 5:
             fail(f"ny data har {len(common)} dagar men befintlig har {prev_days}; historiken verkar trunkerad", 6)
@@ -194,6 +222,16 @@ def main():
         "dropped_dates_missing_somewhere": [d.isoformat() for d in dropped],
         "rows": rows,
     }
+    if prev:
+        same = (prev.get("latest_close") == out["latest_close"]
+                and prev.get("rows") == out["rows"]
+                and prev.get("dropped_dates_missing_somewhere") == out["dropped_dates_missing_somewhere"])
+        if same:
+            last = rows[-1]
+            print(f"Redan publicerad: {a.out} innehåller redan senaste avslutade data t.o.m. {latest.isoformat()} "
+                  f"(MLR {last['MLR']:.2f}). Ingen ändring.")
+            return
+
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     tmp = a.out + ".tmp"
     with open(tmp, "w") as f:

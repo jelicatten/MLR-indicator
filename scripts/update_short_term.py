@@ -29,9 +29,13 @@ Notiser (skickas varje vardagskväll, även när ingen signal löst ut):
   python scripts/update_short_term.py --preview   # skriv ut ämne, klartext och HTML utan att skicka
   Saknade hemligheter hoppas över utan fel.
 
-Schemakontroll: när GITHUB_EVENT_NAME=schedule körs skriptet bara om klockan i
-New York är mellan 15:15 och 16:15 (workflowen har ett schema för sommartid och
-ett för vintertid; det andra avslutas tyst utan att skicka något).
+Bara avslutade sessioner: dagens stapel används först efter 16:30 New York-tid.
+GitHub startar schemalagda körningar ofta flera timmar för sent, därför har
+workflowen flera scheman från kvällen till nästa morgon. Dubblettskydd:
+data/notification_state.json sparar för vilken handelsdag kvällsmejlet och
+ntfy-notisen har skickats. Extra körningar samma handelsdag (eller på en
+börshelgdag, då senaste avslutade handelsdag redan är skickad) gör ingenting.
+Misslyckas en av kanalerna skickas bara den om vid nästa körning.
 """
 import argparse
 import datetime as dt
@@ -49,8 +53,12 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
 DATA_PATH = os.path.join(ROOT, "data", "short_term_signals.json")
+STATE_PATH = os.path.join(ROOT, "data", "notification_state.json")
 NDX_PATH = os.path.join(ROOT, "data", "ndx100_tickers.json")
 SPX_PATH = os.path.join(ROOT, "data", "sp500_tickers.json")
+
+sys.path.insert(0, HERE)
+import us_session  # noqa: E402
 
 NY = ZoneInfo("America/New_York")
 STO = ZoneInfo("Europe/Stockholm")
@@ -216,13 +224,14 @@ def field(df, name):
 
 
 def drop_unfinished_today(adj, close):
-    """Ta bort dagens rad om den amerikanska sessionen fortfarande pågår (före 15:15 ET)."""
+    """Ta bort staplar som hör till en session som inte är avslutad (dagens stapel före 16:30 ET)."""
     now = dt.datetime.now(NY)
-    today = pd.Timestamp(now.date())
-    if len(adj.index) and adj.index[-1] == today and (now.hour, now.minute) < (15, 15) and now.weekday() < 5:
-        log(f"Tar bort dagens ofullständiga rad {today.date()} (klockan är {now:%H:%M} i New York).")
-        adj = adj.iloc[:-1]
-        close = close.iloc[:-1]
+    cutoff = pd.Timestamp(us_session.last_allowed_date(now))
+    if len(adj.index) and adj.index.max() > cutoff:
+        bad = [d.date().isoformat() for d in adj.index if d > cutoff]
+        log(f"Tar bort ej avslutad stapel {', '.join(bad)} (klockan är {now:%H:%M} i New York).")
+        adj = adj[adj.index <= cutoff]
+        close = close[close.index <= cutoff]
     return adj, close
 
 
@@ -718,7 +727,7 @@ def send_ntfy(latest, msg):
     topic = (os.environ.get("NTFY_TOPIC") or "").strip()
     if not topic:
         log("ntfy: NTFY_TOPIC är inte satt – hoppar över mobilnotisen.")
-        return
+        return "skipped"
     import requests
     headers = {
         "Title": msg["title"].encode("utf-8"),
@@ -730,10 +739,12 @@ def send_ntfy(latest, msg):
         r = requests.post(f"https://ntfy.sh/{topic}", data=msg["body"].encode("utf-8"), headers=headers, timeout=20)
         if r.ok:
             log("ntfy: mobilnotis skickad.")
-        else:
-            log(f"ntfy: kunde inte skicka (HTTP {r.status_code}).")
+            return "sent"
+        log(f"ntfy: kunde inte skicka (HTTP {r.status_code}).")
+        return "failed"
     except Exception as e:
         log(f"ntfy: kunde inte skicka ({e}).")
+        return "failed"
 
 
 def send_email(latest, msg):
@@ -742,7 +753,7 @@ def send_email(latest, msg):
     to = (os.environ.get("ALERT_EMAIL_TO") or "").strip() or addr
     if not addr or not pw:
         log("E-post: GMAIL_ADDRESS eller GMAIL_APP_PASSWORD är inte satt – hoppar över mejlet.")
-        return
+        return "skipped"
     m = EmailMessage()
     m["Subject"] = msg["subject"]
     m["From"] = formataddr(("MLR-indikatorn", addr))
@@ -754,21 +765,31 @@ def send_email(latest, msg):
             s.login(addr, pw)
             s.send_message(m)
         log("E-post: mejl skickat.")
+        return "sent"
     except Exception as e:
         log(f"E-post: kunde inte skicka ({type(e).__name__}).")
+        return "failed"
 
 
 # ---------------------------------------------------------------- main
-def schedule_guard():
-    if os.environ.get("GITHUB_EVENT_NAME") != "schedule":
-        return True
-    now = dt.datetime.now(NY)
-    minutes = now.hour * 60 + now.minute
-    if 15 * 60 + 15 <= minutes <= 16 * 60 + 15:
-        return True
-    log(f"Schemalagd körning kl. {now:%H:%M} New York-tid, utanför fönstret 15:15–16:15. "
-        "Det här är schemat för den andra årstiden – avslutar utan att göra något.")
-    return False
+def load_state():
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            st = json.load(f)
+        return st if isinstance(st, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception as e:
+        log(f"Kunde inte läsa {STATE_PATH} ({e}); behandlar som att inget skickats.")
+        return {}
+
+
+def save_state(st):
+    tmp = STATE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    os.replace(tmp, STATE_PATH)
 
 
 # ---------------------------------------------------------------- Weekly TFM 10 % (SPY)
@@ -838,8 +859,7 @@ def _session_closed(day, now):
         return True
     if day > today or now.weekday() >= 5:
         return day < today
-    close_h = 13 if day.isoformat() in NYSE_EARLY_CLOSE else 16
-    return now.hour >= close_h
+    return us_session.today_bar_complete(now)
 
 
 def compute_tfm_weekly(now=None):
@@ -976,9 +996,6 @@ def main():
             print("--- HTML skriven till " + args.preview_html)
         return 0
 
-    if not schedule_guard():
-        return 0
-
     existing = None
     if os.path.exists(args.out):
         try:
@@ -1017,29 +1034,71 @@ def main():
         if existing and existing.get("spy_tfm_weekly"):
             out["spy_tfm_weekly"] = existing["spy_tfm_weekly"]
             log("Behåller tidigare sparad spy_tfm_weekly.")
-    tmp = args.out + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-        f.write("\n")
-    os.replace(tmp, args.out)
+    unchanged = False
+    if existing:
+        def strip(d):
+            return {k: v for k, v in d.items() if k != "updated_at_utc"}
+        unchanged = strip(existing) == strip(out)
+    if unchanged:
+        out = existing  # omkörning utan ny data: behåll filen och tidsstämpeln oförändrade
+    else:
+        tmp = args.out + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
+            f.write("\n")
+        os.replace(tmp, args.out)
 
     L = out["latest"]
     log(f"Senaste dag {L['date']}: SPY {L['spy_close']} · SPY RSI(3) {L['spy_rsi3']} · "
         f"NDFD {L['ndfd']} % ({L['ndfd_n']}/{ndx_total}) · S5FD {L['s5fd']} % ({L['s5fd_n']}/{spx_total}) · "
         f"signaler: {', '.join(L['triggers']) or 'inga'}")
-    log(f"Historik: {len(history)} dagar, {history[0]['date']} – {history[-1]['date']}. Skrev {args.out}.")
+    log(f"Historik: {len(history)} dagar, {history[0]['date']} – {history[-1]['date']}. {"Oförändrad" if unchanged else "Skrev"} {args.out}.")
 
     if args.no_notify:
         log("Notiser avstängda (--no-notify).")
         return 0
+
+    session = L["date"]
+    state = load_state()
+    ev = dict(state.get("short_term_evening") or {})
+    done_session = ev.get("session")
+    if done_session and done_session > session:
+        log(f"Kvällsnotiser är redan skickade för en senare handelsdag ({done_session}). Skickar inget.")
+        return 0
+    if done_session == session and ev.get("email_done") and ev.get("ntfy_done"):
+        log(f"Kvällsmejl och ntfy för handelsdagen {session} är redan skickade – omkörning, skickar inget igen.")
+        return 0
+    retry_email = not (done_session == session and ev.get("email_done"))
+    retry_ntfy = not (done_session == session and ev.get("ntfy_done"))
+    if done_session != session:
+        ev = {"session": session}
+
     mlr = load_mlr()
     if mlr:
         log(f"MLR senaste stängning {mlr['date']}: MLR {mlr['mlr']} · MA10 {mlr['mlr_ma10']} · "
             f"köpsignal: {'JA' if mlr['buy'] else 'nej'}")
     msg = compose(L, mlr)
     log("Ämne: " + msg["subject"])
-    send_ntfy(L, msg)
-    send_email(L, msg)
+    failed = False
+    if retry_ntfy:
+        res = send_ntfy(L, msg)
+        ev["ntfy_done"] = res == "sent"
+        ev["ntfy_status"] = res
+        failed = failed or res == "failed"
+    else:
+        log("ntfy: redan skickad för den här handelsdagen.")
+    if retry_email:
+        res = send_email(L, msg)
+        ev["email_done"] = res == "sent"
+        ev["email_status"] = res
+        failed = failed or res == "failed"
+    else:
+        log("E-post: redan skickat för den här handelsdagen.")
+    ev["updated_at_utc"] = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    state["short_term_evening"] = ev
+    save_state(state)
+    if failed:
+        fail("en notis kunde inte skickas – nästa schemalagda körning försöker igen", 7)
     return 0
 
 

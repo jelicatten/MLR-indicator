@@ -2,8 +2,21 @@ name: Uppdatera MLR
 
 on:
   schedule:
-    # 06:30 UTC = 07:30 svensk vintertid (CET) / 08:30 svensk sommartid (CEST), måndag–fredag
-    - cron: "30 6 * * 1-5"
+    # GitHub startar schemalagda körningar ofta flera timmar för sent, och ibland
+    # hoppas de över helt. Därför finns flera tider från kvällen (efter USA-börsens
+    # stängning 16:00 New York = 22:00 svensk vintertid) till nästa förmiddag.
+    # Skriptet använder bara avslutade sessioner och gör ingenting om datan redan
+    # är publicerad, så extra körningar är ofarliga.
+    # Kväll/natt, UTC måndag–fredag:
+    - cron: "17 21 * * 1-5"   # 22:17 svensk vintertid (CET) / 23:17 sommartid (CEST)
+    - cron: "43 22 * * 1-5"   # 23:43 CET / 00:43 CEST
+    - cron: "17 1 * * 2-6"    # 02:17 CET / 03:17 CEST (UTC-datumet är nästa dag)
+    - cron: "43 3 * * 2-6"    # 04:43 CET / 05:43 CEST
+    # Morgon, så att datan finns före dagen:
+    - cron: "17 5 * * 2-6"    # 06:17 CET / 07:17 CEST
+    - cron: "43 6 * * 1-5"    # 07:43 CET / 08:43 CEST
+    - cron: "17 9 * * 1-5"    # 10:17 CET / 11:17 CEST
+    - cron: "43 11 * * 1-5"   # 12:43 CET / 13:43 CEST
   workflow_dispatch: {}
 
 permissions:
@@ -16,6 +29,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Hämta sajten
         uses: actions/checkout@v4
@@ -40,5 +54,11 @@ jobs:
             echo "Ingen ändring i datan."
           else
             git commit -m "Uppdatera MLR-data $(date -u +%Y-%m-%d)"
-            git push
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              echo "Push misslyckades, försöker igen ($i)."
+              sleep 10
+            done
+            git fetch origin main
+            git diff --quiet HEAD origin/main -- data/mlr_dashboard_data.json || { echo "Kunde inte spara datan."; exit 1; }
           fi

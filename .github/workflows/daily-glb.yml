@@ -2,9 +2,19 @@ name: Daglig GLB-screener (USA)
 
 on:
   schedule:
-    # 07:00 UTC = 08:00 svensk vintertid (CET) / 09:00 svensk sommartid (CEST), måndag–fredag.
-    # Då har USA-börsen stängt och kurserna hunnit sätta sig. Skild från daily-mlr.yml (06:30 UTC).
-    - cron: "0 7 * * 1-5"
+    # GitHub startar schemalagda körningar ofta flera timmar för sent, och ibland
+    # hoppas de över helt. Därför finns flera tider från kvällen (efter USA-börsens
+    # stängning 16:00 New York = 22:00 svensk vintertid) till nästa förmiddag.
+    # Skriptet använder bara avslutade sessioner. Är handelsdagen redan skannad
+    # (omkörning eller börshelgdag) ändras inget och inget mejl skickas, så det
+    # blir ett GLB-mejl per handelsdag.
+    - cron: "41 21 * * 1-5"   # 22:41 svensk vintertid (CET) / 23:41 sommartid (CEST)
+    - cron: "13 23 * * 1-5"   # 00:13 CET / 01:13 CEST
+    - cron: "47 1 * * 2-6"    # 02:47 CET / 03:47 CEST (UTC-datumet är nästa dag)
+    - cron: "23 4 * * 2-6"    # 05:23 CET / 06:23 CEST
+    - cron: "47 6 * * 1-5"    # 07:47 CET / 08:47 CEST
+    - cron: "13 9 * * 1-5"    # 10:13 CET / 11:13 CEST
+    - cron: "47 11 * * 1-5"   # 12:47 CET / 13:47 CEST
   workflow_dispatch: {}
 
 permissions:
@@ -49,6 +59,7 @@ jobs:
         run: python scripts/update_glb.py
 
       - name: Spara ny GLB-historik om något ändrats
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -57,6 +68,11 @@ jobs:
             echo "Ingen ändring i GLB-historiken."
           else
             git commit -m "GLB: uppdatera historik $(date -u +%Y-%m-%d)"
-            git pull --rebase origin main
-            git push
+            for i in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              echo "Push misslyckades, försöker igen ($i)."
+              sleep 10
+            done
+            git fetch origin main
+            git diff --quiet HEAD origin/main -- data/glb_history.json || { echo "Kunde inte spara historiken."; exit 1; }
           fi

@@ -46,6 +46,9 @@ import time
 import warnings
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import us_session  # noqa: E402
+
 import numpy as np
 import pandas as pd
 import requests
@@ -204,7 +207,7 @@ def month_is_complete(last_trade: pd.Timestamp, now_ny: dt.datetime) -> bool:
     d = m_end
     while d.weekday() >= 5:
         d -= pd.Timedelta(days=1)
-    return last_trade.normalize() >= d and (now_ny.date() > last_trade.date() or now_ny.hour >= 17)
+    return last_trade.normalize() >= d and (now_ny.date() > last_trade.date() or us_session.today_bar_complete(now_ny))
 
 
 def get_monthly(tickers: list[str], batch: int, refresh: bool) -> tuple[dict[str, pd.DataFrame], str]:
@@ -451,22 +454,20 @@ def _round(x, nd):
 
 # ----------------------------------------------------------------- skanning
 def drop_incomplete_today(daily: dict, now_ny: dt.datetime) -> dict:
-    """Ta bort dagens stapel om USA-börsen inte har stängt än (körning under handelsdagen)."""
-    today = pd.Timestamp(now_ny.date())
-    if now_ny.hour >= 17 or today.weekday() >= 5:
-        return daily
+    """Ta bort staplar från sessioner som inte är avslutade (dagens stapel före 16:30 New York-tid)."""
+    cutoff = pd.Timestamp(us_session.last_allowed_date(now_ny))
     out = {}
     dropped = 0
     for t, df in daily.items():
         idx = pd.to_datetime(df.index).tz_localize(None)
-        mask = idx.normalize() < today
+        mask = idx.normalize() <= cutoff
         if not mask.all():
             dropped += 1
             df = df[mask]
         if len(df):
             out[t] = df
     if dropped:
-        log(f"Dagens ({today.date()}) stapel är inte avslutad än (kl. {now_ny:%H:%M} New York) "
+        log(f"Ej avslutad stapel efter {cutoff.date()} (kl. {now_ny:%H:%M} New York) "
             f"– borttagen för {dropped} tickers.")
     return out
 
@@ -817,7 +818,23 @@ def main() -> int:
     res = scan(args.refresh_monthly)
     day = res["latest_trading_date"]
     scanned = set(hist.get("scanned_dates") or [])
+    emailed = hist.get("emailed_dates")
+    if emailed is None:
+        # Äldre historikfiler saknar emailed_dates: alla tidigare skannade dagar räknas som mejlade.
+        emailed = list(hist.get("scanned_dates") or [])
+    emailed = set(emailed)
     if day in scanned and not args.force:
+        if day not in emailed and not args.dry_run and not args.no_email:
+            log(f"Handelsdagen {day} är redan skannad men mejlet för dagen blev inte skickat – försöker skicka igen.")
+            msg = build_email(day, day_entries(hist, day), hist.get("universe_count"), None)
+            log("Ämne: " + msg["subject"])
+            if send_email(msg):
+                hist = dict(hist)
+                hist["emailed_dates"] = sorted(emailed | {day})
+                write_history(HISTORY_PATH, hist)
+                return 0
+            log("E-post: mejlet kunde fortfarande inte skickas.")
+            return 1
         log(f"Handelsdagen {day} är redan skannad (finns i scanned_dates) – helgdag eller omkörning. "
             "Ingen ändring av historiken och inget mejl.")
         return 0
@@ -829,6 +846,7 @@ def main() -> int:
     if args.dry_run:
         log("Dry-run: skriver ingen fil och skickar inget mejl.")
     elif changed:
+        new_hist["emailed_dates"] = sorted(emailed)
         write_history(HISTORY_PATH, new_hist)
         log(f"Skrev {os.path.relpath(HISTORY_PATH, ROOT)}: {len(new_hist['entries'])} rader totalt.")
     else:
@@ -842,7 +860,13 @@ def main() -> int:
     elif args.no_email:
         log("E-post: --no-email angiven, skickar inget mejl.")
     else:
-        send_email(msg)
+        if send_email(msg):
+            h = load_history(HISTORY_PATH)
+            h["emailed_dates"] = sorted(set(h.get("emailed_dates") or emailed) | {day})
+            write_history(HISTORY_PATH, h)
+        else:
+            log(f"E-post: mejlet för {day} skickades inte – nästa schemalagda körning försöker igen.")
+            return 1
     return 0
 
 
