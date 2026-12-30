@@ -1,7 +1,7 @@
 {
- "generated_at": "2026-12-29T11:58:10+00:00",
+ "generated_at": "2026-12-30T01:52:26+00:00",
  "source": "StockCharts quotebrain/pastdata (daily closes)",
- "latest_close": "2026-12-28",
+ "latest_close": "2026-12-29",
  "fetch_start": "20220101",
  "symbols": [
   "$NAA200R",
@@ -19,10 +19,10 @@
   "SPY",
   "QQQ"
  ],
- "common_days": 1250,
+ "common_days": 1251,
  "range": [
   "2022-01-03",
-  "2026-12-28"
+  "2026-12-29"
  ],
  "dropped_dates_missing_somewhere": [
   "2023-09-27"
@@ -40004,11 +40004,11 @@
    "$BPCOMPQ": 44.402,
    "$BPSPX": 46.2,
    "$BPNYA": 37.542,
-   "$NAHILO": 26.013,
+   "$NAHILO": 26.619,
    "$SPXHILO": 54.303,
-   "$NYHILO": 18.771,
-   "MLR": 39.0802,
-   "MLR_MA10": 35.23,
+   "$NYHILO": 18.851,
+   "MLR": 39.1564,
+   "MLR_MA10": 35.2376,
    "COMPQ": 25090.631,
    "COMPQ_MA10": 24424.2039,
    "COMPQ_MA20": 24300.3964,
@@ -40024,6 +40024,38 @@
    "QQQ_MA20": 657.5602,
    "QQQ_MA21": 657.1933,
    "QQQ_MA50": 670.8027,
+   "COMPQ_and_MLR_above_MA10": true,
+   "SPY_and_MLR_above_MA10": true,
+   "QQQ_and_MLR_above_MA10": true
+  },
+  {
+   "date": "2026-12-29",
+   "$NAA200R": 27.08,
+   "$SPXA200R": 59.6,
+   "$NYA200R": 36.34,
+   "$BPCOMPQ": 44.496,
+   "$BPSPX": 46.4,
+   "$BPNYA": 37.782,
+   "$NAHILO": 27.416,
+   "$SPXHILO": 62.081,
+   "$NYHILO": 20.756,
+   "MLR": 40.2168,
+   "MLR_MA10": 35.4269,
+   "COMPQ": 24936.332,
+   "COMPQ_MA10": 24586.9621,
+   "COMPQ_MA20": 24323.2526,
+   "COMPQ_MA21": 24330.679,
+   "COMPQ_MA50": 24800.8795,
+   "SPY": 736.27,
+   "SPY_MA10": 723.4115,
+   "SPY_MA20": 721.6145,
+   "SPY_MA21": 722.0394,
+   "SPY_MA50": 735.3439,
+   "QQQ": 674.72,
+   "QQQ_MA10": 666.4881,
+   "QQQ_MA20": 658.446,
+   "QQQ_MA21": 658.3773,
+   "QQQ_MA50": 670.1258,
    "COMPQ_and_MLR_above_MA10": true,
    "SPY_and_MLR_above_MA10": true,
    "QQQ_and_MLR_above_MA10": true
