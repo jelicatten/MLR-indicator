@@ -1,7 +1,7 @@
 {
- "generated_at": "2026-12-30T18:42:24+00:00",
+ "generated_at": "2026-12-31T01:43:06+00:00",
  "source": "StockCharts quotebrain/pastdata (daily closes)",
- "latest_close": "2026-12-29",
+ "latest_close": "2026-12-30",
  "fetch_start": "20220101",
  "symbols": [
   "$NAA200R",
@@ -19,10 +19,10 @@
   "SPY",
   "QQQ"
  ],
- "common_days": 1251,
+ "common_days": 1252,
  "range": [
   "2022-01-03",
-  "2026-12-29"
+  "2026-12-30"
  ],
  "dropped_dates_missing_somewhere": [
   "2023-09-27"
@@ -40059,6 +40059,38 @@
    "COMPQ_and_MLR_above_MA10": true,
    "SPY_and_MLR_above_MA10": true,
    "QQQ_and_MLR_above_MA10": true
+  },
+  {
+   "date": "2026-12-30",
+   "$NAA200R": 25.475,
+   "$SPXA200R": 56.0,
+   "$NYA200R": 34.159,
+   "$BPCOMPQ": 43.333,
+   "$BPSPX": 46.6,
+   "$BPNYA": 37.716,
+   "$NAHILO": 28.551,
+   "$SPXHILO": 69.337,
+   "$NYHILO": 21.877,
+   "MLR": 40.3387,
+   "MLR_MA10": 36.0168,
+   "COMPQ": 24729.818,
+   "COMPQ_MA10": 24749.3011,
+   "COMPQ_MA20": 24319.7412,
+   "COMPQ_MA21": 24342.6129,
+   "COMPQ_MA50": 24766.8581,
+   "SPY": 729.61,
+   "SPY_MA10": 727.7392,
+   "SPY_MA20": 721.2625,
+   "SPY_MA21": 721.9952,
+   "SPY_MA50": 734.6563,
+   "QQQ": 669.63,
+   "QQQ_MA10": 670.9073,
+   "QQQ_MA20": 658.4853,
+   "QQQ_MA21": 658.9786,
+   "QQQ_MA50": 669.1762,
+   "COMPQ_and_MLR_above_MA10": false,
+   "SPY_and_MLR_above_MA10": true,
+   "QQQ_and_MLR_above_MA10": false
   }
  ]
 }
