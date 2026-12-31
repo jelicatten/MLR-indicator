@@ -798,10 +798,27 @@ def save_state(st):
 #   * sma50w = 50-veckors SMA av veckostängningar, hi50w = högsta veckostängning på 50 veckor.
 #   * KÖP (→ INNE): två veckostaplar i rad med low > sma50w (Landry Light) OCH
 #     veckostängning >= 0,90 × hi50w.
-#   * SÄLJ (→ UTE): veckostängning < sma50w OCH (stängning < 0,90 × hi50w ELLER
-#     sma50w > 0,90 × hi50w).
+# Weekly Lånad TFM följer TradingView-indikatorn "Trend Following Moron TFM 10% System"
+# av starshiptrade (L4daR2rg, version 10.0) exakt, med standardinställningarna
+# (SMA, procentmetod, 50 veckor, 10 %):
+#   * lowest_low_2 = ta.lowest(low, 2): både denna och föregående veckas low > DENNA veckas sma50w.
+#   * Rå köpvillkor: close >= 0,90 × hi50w OCH low > sma50w OCH lowest_low_2 > sma50w.
+#   * Rå säljvillkor: om sma50w < 0,90 × hi50w: close < sma50w OCH close <= 0,90 × hi50w,
+#     annars: close < sma50w.
+#   * Flaggor (var, börjar false): rå köpvillkor sätter buy_condition_occurred = true,
+#     rå säljvillkor sätter sell_condition_occurred = true.
+#   * Köp-signal (→ INNE): rå köpvillkor OCH sell_condition_occurred; då sätts
+#     sell_condition_occurred = false.
+#   * Sälj-signal (→ UTE): rå säljvillkor OCH buy_condition_occurred; då sätts
+#     buy_condition_occurred = false.
+#   * Läget börjar UTE.
+# Weekly Original Landry TFM behåller sina egna regler (oförändrade).
 # Bara avslutade veckor räknas. Kurser: faktiska (icke utdelningsjusterade) OHLC.
 TFM_YEARS = 8
+# Lånad TFM: flaggorna i Pine-skriptet beror på hela historiken. Med 8 år (från dec 2018)
+# missas säljvillkoret hösten 2018, och läget blir fel 2019–feb 2020. Från 1993 blir det
+# samma historik som TradingView-grafen.
+TFM_LANAD_START = "1993-01-01"
 NYSE_FRIDAY_HOLIDAYS = {  # fredagar då NYSE är stängt
     "2024-03-29", "2025-04-18", "2026-04-03", "2026-12-25", "2027-01-01", "2027-03-26",
 }
@@ -813,9 +830,9 @@ NYSE_EARLY_CLOSE = {  # dagar då NYSE stänger 13:00 ET
 }
 
 
-def _spy_ohlc_daily():
+def _spy_ohlc_daily(start=None):
     """Dagliga SPY-kurser (High, Low, Close) för TFM_YEARS år. yfinance först, chart-endpoint som reserv."""
-    start = (dt.datetime.now(NY).date() - dt.timedelta(days=365 * TFM_YEARS + 10)).isoformat()
+    start = start or (dt.datetime.now(NY).date() - dt.timedelta(days=365 * TFM_YEARS + 10)).isoformat()
     try:
         import yfinance as yf
         df = yf.download("SPY", start=start, auto_adjust=False, progress=False)
@@ -864,7 +881,14 @@ def _session_closed(day, now):
 
 def compute_tfm_weekly(now=None, original=False):
     now = now or dt.datetime.now(NY)
-    d = _spy_ohlc_daily()
+    if original:
+        d = _spy_ohlc_daily()
+    else:
+        try:
+            d = _spy_ohlc_daily(TFM_LANAD_START)
+        except TypeError:
+            # Äldre testattrapper tar inga argument: använd då deras data som den är.
+            d = _spy_ohlc_daily()
     # Ta bort dagens rad om sessionen inte har stängt (kvällskörningen sker 15:35 ET).
     if len(d) and not _session_closed(d.index[-1].date(), now):
         log(f"TFM: hoppar över dagens ej stängda rad {d.index[-1].date()}.")
@@ -907,15 +931,29 @@ def compute_tfm_weekly(now=None, original=False):
     w["hi50"] = w["close"].rolling(50, min_periods=50).max()
     w["ll"] = w["low"] > w["sma50"]
     w["buy"] = w["ll"] & w["ll"].shift(1, fill_value=False).astype(bool) & (w["close"] >= 0.90 * w["hi50"])
-    w["sell"] = (w["close"] < w["sma50"]) & ((w["close"] < 0.90 * w["hi50"]) | (w["sma50"] > 0.90 * w["hi50"]))
     if original:
+        w["buy"] = w["ll"] & w["ll"].shift(1, fill_value=False).astype(bool) & (w["close"] >= 0.90 * w["hi50"])
         # Dave Landrys originalregler: sälj bara när båda villkoren gäller.
         w["sell"] = (w["close"] <= w["hi50"] * (1 - 0.10)) & (w["close"] < w["sma50"])
+    else:
+        # starshiptrade v10.0: lowest_low_2 = ta.lowest(low, 2), jämfört med denna veckas SMA.
+        w["low2"] = w["low"].rolling(2, min_periods=2).min()
+        lvl = 0.90 * w["hi50"]
+        w["raw_buy"] = (w["close"] >= lvl) & w["ll"] & (w["low2"] > w["sma50"])
+        w["raw_sell"] = ((w["sma50"] < lvl) & (w["close"] < w["sma50"]) & (w["close"] <= lvl)) | (
+            (w["sma50"] >= lvl) & (w["close"] < w["sma50"]))
+        w["raw_buy"] = w["raw_buy"].fillna(False).astype(bool)
+        w["raw_sell"] = w["raw_sell"].fillna(False).astype(bool)
+        w["buy"] = False
+        w["sell"] = False
 
     state = None
     switches = []
     states = []
     in_position = False
+    buy_occurred = False   # buy_condition_occurred_weekly
+    sell_occurred = False  # sell_condition_occurred_weekly
+    lanad_pos = False
     for _, r in w.iterrows():
         if original:
             # Samma tillståndsmaskin som Pine-skriptet: börja ute, köp/sälj bara vid omslag.
@@ -933,16 +971,34 @@ def compute_tfm_weekly(now=None, original=False):
             state = "IN" if in_position else "OUT"
             states.append(state)
             continue
+        # Lånad: samma ordning som Pine-skriptet. Signalerna läser flaggorna från
+        # föregående vecka, sedan uppdateras flaggorna av råvillkoren, sedan av signalerna.
+        raw_buy = bool(r["raw_buy"])
+        raw_sell = bool(r["raw_sell"])
+        buy_signal = raw_buy and sell_occurred
+        sell_signal = raw_sell and buy_occurred
+        if raw_buy:
+            buy_occurred = True
+        if raw_sell:
+            sell_occurred = True
+        if buy_signal:
+            sell_occurred = False
+        if sell_signal:
+            buy_occurred = False
+        prev_pos = lanad_pos
+        if buy_signal:
+            lanad_pos = True
+        if sell_signal:
+            lanad_pos = False
+        if lanad_pos != prev_pos:
+            switches.append({"date": r["last_day"].date().isoformat(),
+                             "from": "IN" if prev_pos else "OUT", "to": "IN" if lanad_pos else "OUT"})
+        w.at[_, "buy"] = buy_signal
+        w.at[_, "sell"] = sell_signal
         if pd.isna(r["sma50"]):
             states.append(None)
             continue
-        prev = state
-        if bool(r["buy"]):
-            state = "IN"
-        elif bool(r["sell"]):
-            state = "OUT"
-        if state is not None and prev is not None and state != prev:
-            switches.append({"date": r["last_day"].date().isoformat(), "from": prev, "to": state})
+        state = "IN" if lanad_pos else "OUT"
         states.append(state)
     w["state"] = states
     if state is None:
