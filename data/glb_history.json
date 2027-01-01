@@ -1,14 +1,45 @@
 {
- "updated_at": "2026-12-31T04:46:40+01:00",
- "latest_trading_date": "2026-12-30",
- "universe_count": 5868,
+ "updated_at": "2027-01-01T04:50:26+01:00",
+ "latest_trading_date": "2026-12-31",
+ "universe_count": 5869,
  "scanned_dates": [
   "2026-12-24",
   "2026-12-28",
   "2026-12-29",
-  "2026-12-30"
+  "2026-12-30",
+  "2026-12-31"
  ],
  "entries": [
+  {
+   "glb_date": "2026-12-31",
+   "ticker": "TONT",
+   "name": "Graf Global Corp. Class A ordinary shares",
+   "exchange": "AMEX",
+   "tv_url": "https://www.tradingview.com/chart/?symbol=AMEX:TONT",
+   "close": 12.5,
+   "green_line": 11.945,
+   "gl_date": "2026-06",
+   "base_months": 6,
+   "pct_above_gl": 4.65,
+   "rwb": "Ja",
+   "vol_ratio": 0.02,
+   "comment": "ej fördubblad från 1-årslägsta"
+  },
+  {
+   "glb_date": "2026-12-31",
+   "ticker": "CRAN",
+   "name": "Crane Harbor Acquisition Corp. II - Class A Ordinary Shares",
+   "exchange": "NASDAQ",
+   "tv_url": "https://www.tradingview.com/chart/?symbol=NASDAQ:CRAN",
+   "close": 10.23,
+   "green_line": 10.21,
+   "gl_date": "2026-07",
+   "base_months": 5,
+   "pct_above_gl": 0.2,
+   "rwb": "Ja*",
+   "vol_ratio": 0.01,
+   "comment": "ej fördubblad från 1-årslägsta"
+  },
   {
    "glb_date": "2026-12-30",
    "ticker": "AVPT",
@@ -344,6 +375,7 @@
   "2026-12-24",
   "2026-12-28",
   "2026-12-29",
-  "2026-12-30"
+  "2026-12-30",
+  "2026-12-31"
  ]
 }
